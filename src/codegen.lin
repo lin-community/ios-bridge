@@ -605,7 +605,6 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 	}
 
 	let retNeedsOutLen = match fn.retType {
-
 		.Bytes => true
 		.Struct(name) => !IsReprCStructName(structs, name)
 		_ => false
