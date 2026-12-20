@@ -206,89 +206,87 @@ fun SwiftRawTypeForEnum(baseType: String) -> String {
 	}
 }
 
-fun CTypeForScalar(bt: BridgeType) -> String {
+// --- Unified Type Mapping Table & Formatting Helpers ---
+
+struct IosTypeSpec {
+	cScalar: String
+	swiftParam: String
+	swiftField: String
+}
+
+fun LookupIosTypeSpec(bt: BridgeType, structs: List[BridgeStruct]) -> IosTypeSpec {
 	match bt {
-		.Unit => "void"
-		.Bool => "bool"
-		.I8 => "int8_t"
-		.I16 => "int16_t"
-		.I32 => "int32_t"
-		.I64 => "int64_t"
-		.U8 => "uint8_t"
-		.U16 => "uint16_t"
-		.U32 => "uint32_t"
-		.U64 => "uint64_t"
-		.ISize => "intptr_t"
-		.USize => "uintptr_t"
-		.F32 => "float"
-		.F64 => "double"
-		.RawPtr(inner) => match inner {
-			"U8" => "uint8_t *_Nullable"
-			"I8" | "CChar" => "char *_Nullable"
-			_ => "void *_Nullable"
+		.Unit => IosTypeSpec{ cScalar: "void"; swiftParam: "Void"; swiftField: "Void" }
+		.Bool => IosTypeSpec{ cScalar: "bool"; swiftParam: "Bool"; swiftField: "Bool" }
+		.I8 => IosTypeSpec{ cScalar: "int8_t"; swiftParam: "Int8"; swiftField: "Int8" }
+		.I16 => IosTypeSpec{ cScalar: "int16_t"; swiftParam: "Int16"; swiftField: "Int16" }
+		.I32 => IosTypeSpec{ cScalar: "int32_t"; swiftParam: "Int32"; swiftField: "Int32" }
+		.I64 => IosTypeSpec{ cScalar: "int64_t"; swiftParam: "Int64"; swiftField: "Int64" }
+		.U8 => IosTypeSpec{ cScalar: "uint8_t"; swiftParam: "UInt8"; swiftField: "UInt8" }
+		.U16 => IosTypeSpec{ cScalar: "uint16_t"; swiftParam: "UInt16"; swiftField: "UInt16" }
+		.U32 => IosTypeSpec{ cScalar: "uint32_t"; swiftParam: "UInt32"; swiftField: "UInt32" }
+		.U64 => IosTypeSpec{ cScalar: "uint64_t"; swiftParam: "UInt64"; swiftField: "UInt64" }
+		.ISize => IosTypeSpec{ cScalar: "intptr_t"; swiftParam: "Int"; swiftField: "Int" }
+		.USize => IosTypeSpec{ cScalar: "uintptr_t"; swiftParam: "UInt"; swiftField: "UInt" }
+		.F32 => IosTypeSpec{ cScalar: "float"; swiftParam: "Float"; swiftField: "Float" }
+		.F64 => IosTypeSpec{ cScalar: "double"; swiftParam: "Double"; swiftField: "Double" }
+		.String => IosTypeSpec{
+			cScalar: "void *_Nullable"
+			swiftParam: "String"
+			swiftField: "String"
 		}
-		.Enum(name) => name
-		.Struct(name) => name
-		_ => "void *_Nullable"
+		.Bytes => IosTypeSpec{ cScalar: "void *_Nullable"; swiftParam: "Data"; swiftField: "Data" }
+		.RawPtr(inner) => match inner {
+			"U8" => IosTypeSpec{
+				cScalar: "uint8_t *_Nullable"
+				swiftParam: "UnsafeMutablePointer<UInt8>?"
+				swiftField: "UnsafeMutablePointer<UInt8>?"
+			}
+			"I8" | "CChar" => IosTypeSpec{
+				cScalar: "char *_Nullable"
+				swiftParam: "UnsafeMutablePointer<CChar>?"
+				swiftField: "UnsafeMutablePointer<CChar>?"
+			}
+			_ => IosTypeSpec{
+				cScalar: "void *_Nullable"
+				swiftParam: "UnsafeMutableRawPointer?"
+				swiftField: "UnsafeMutableRawPointer?"
+			}
+		}
+		.Enum(name) => IosTypeSpec{ cScalar: name; swiftParam: name; swiftField: name }
+		.Struct(name) => {
+			let swParam = if IsReprCStructName(structs, name) { name } else { "Data" }
+			IosTypeSpec{ cScalar: name; swiftParam: swParam; swiftField: name }
+		}
+		.Unsupported(_) => IosTypeSpec{ cScalar: "void *_Nullable"; swiftParam: "Any"; swiftField: "Any" }
 	}
+}
+
+fun JoinStrings(items: List[String], sep: String) -> String {
+	let sb = StringBuilder.New()
+	var i = 0
+	for item in items {
+		if i > 0 {
+			sb.Append(sep)
+		}
+		sb.Append(item)
+		i += 1
+	}
+	sb.Build()
+}
+
+fun CTypeForScalar(bt: BridgeType) -> String {
+	let empty: List[BridgeStruct] = []
+	LookupIosTypeSpec(bt, empty).cScalar
 }
 
 fun SwiftTypeForBridgeType(bt: BridgeType, structs: List[BridgeStruct]) -> String {
-	match bt {
-		.Unit => "Void"
-		.Bool => "Bool"
-		.I8 => "Int8"
-		.I16 => "Int16"
-		.I32 => "Int32"
-		.I64 => "Int64"
-		.U8 => "UInt8"
-		.U16 => "UInt16"
-		.U32 => "UInt32"
-		.U64 => "UInt64"
-		.ISize => "Int"
-		.USize => "UInt"
-		.F32 => "Float"
-		.F64 => "Double"
-		.String => "String"
-		.Bytes => "Data"
-		.RawPtr(inner) => match inner {
-			"U8" => "UnsafeMutablePointer<UInt8>?"
-			"I8" | "CChar" => "UnsafeMutablePointer<CChar>?"
-			_ => "UnsafeMutableRawPointer?"
-		}
-		.Enum(name) => name
-		.Struct(name) => if IsReprCStructName(structs, name) { name } else { "Data" }
-		.Unsupported(_) => "Any"
-	}
+	LookupIosTypeSpec(bt, structs).swiftParam
 }
 
 fun SwiftFieldTypeForBridgeType(bt: BridgeType) -> String {
-	match bt {
-		.Unit => "Void"
-		.Bool => "Bool"
-		.I8 => "Int8"
-		.I16 => "Int16"
-		.I32 => "Int32"
-		.I64 => "Int64"
-		.U8 => "UInt8"
-		.U16 => "UInt16"
-		.U32 => "UInt32"
-		.U64 => "UInt64"
-		.ISize => "Int"
-		.USize => "UInt"
-		.F32 => "Float"
-		.F64 => "Double"
-		.String => "String"
-		.Bytes => "Data"
-		.RawPtr(inner) => match inner {
-			"U8" => "UnsafeMutablePointer<UInt8>?"
-			"I8" | "CChar" => "UnsafeMutablePointer<CChar>?"
-			_ => "UnsafeMutableRawPointer?"
-		}
-		.Enum(name) => name
-		.Struct(name) => name
-		.Unsupported(_) => "Any"
-	}
+	let empty: List[BridgeStruct] = []
+	LookupIosTypeSpec(bt, empty).swiftField
 }
 
 // --- C Umbrella Header Generator (<Module>.h) ---
@@ -622,16 +620,7 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 		finalArgs.Push("&errPtr")
 	}
 
-	let argSb = StringBuilder.New()
-	var ai = 0
-	for fa in finalArgs {
-		if ai > 0 {
-			argSb.Append(", ")
-		}
-		argSb.Append(fa)
-		ai += 1
-	}
-	let cCall = ffiMod + "." + fn.cSymbol + "(" + argSb.Build() + ")"
+	let cCall = ffiMod + "." + fn.cSymbol + "(" + JoinStrings(finalArgs, ", ") + ")"
 
 	match fn.retType {
 		.Unit => {

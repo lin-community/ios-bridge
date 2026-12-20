@@ -747,3 +747,171 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 	}
 	t.Equal(foundPlatform, 2) // PLATFORM_IOS
 }
+
+@Test
+fun TestEmptyInterfaceKeywordsOptionalsCallbacksAndStringLifetime(t: ^testing.Test) {
+	// 1. Empty interface (0 structs, 0 enums, 0 functions) produces valid header, modulemap, and Swift wrapper
+	let emptySnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "empty_ios"
+		modules: []
+		structs: []
+		enums: []
+		functions: []
+	}
+	let emptyBundle = Generate(emptySnap, Options{ moduleName: "EmptyKit" })
+	t.Assert(!emptyBundle.model.HasErrors())
+	t.Assert(emptyBundle.header.Contains("#ifndef EMPTYKIT_H"))
+	t.Assert(emptyBundle.header.Contains("#endif /* EMPTYKIT_H */"))
+	t.Assert(emptyBundle.moduleMap.Contains("module EmptyKitFFI"))
+	t.Assert(emptyBundle.swift.Contains("public enum EmptyKit {\n}\n"))
+
+	// 2. Swift string lifetime & nullable pointer / optional handling (both throwing & non-throwing)
+	let lifetimeSrc = """
+		@Export("lin_echo_str")
+		pub fun EchoStr(msg: String) -> String {
+			msg
+		}
+
+		@Export("lin_parse_str")
+		pub fun ParseStr(input: String, rawBuf: ?*U8, cBuf: ?*CChar) -> String ! String {
+			.Ok(input)
+		}
+
+		@Export("lin_kw_fn")
+		@IosExport(name: "default")
+		pub fun DefaultOp(class: I64, where: Bool, self: F64) -> I64 {
+			class
+		}
+		"""
+	let lifeBundle = GenerateFromSource("src/life.lin", lifetimeSrc, Options{ moduleName: "LifeKit" })
+	t.Assert(!lifeBundle.model.HasErrors(), "nullable raw pointers and Swift keywords must extract cleanly")
+	// Non-throwing string return uses safe fallback on NULL pointer
+	t.Assert(lifeBundle.swift.Contains("msg.utf8CString.withUnsafeBufferPointer"))
+	t.Assert(lifeBundle.swift.Contains("let msgLen = Int64(max(0, msgBuf.count - 1))"))
+	t.Assert(lifeBundle.swift.Contains("guard let ptr = raw else { return \"\" }"))
+	t.Assert(lifeBundle.swift.Contains("return String(cString: ptr)"))
+	// Throwing string return throws nullPointer on NULL and propagates errPtr
+	t.Assert(lifeBundle.swift.Contains("public static func parseStr(input: String, rawBuf: UnsafeMutablePointer<UInt8>?, cBuf: UnsafeMutablePointer<CChar>?) throws -> String"))
+	t.Assert(lifeBundle.swift.Contains("throw LifeKitError.ffiError(String(cString: errPtr))"))
+	t.Assert(lifeBundle.swift.Contains("throw LifeKitError.nullPointer(\"lin_parse_str\")"))
+	t.Assert(lifeBundle.header.Contains("uint8_t *_Nullable rawBuf, char *_Nullable cBuf"))
+	// Reserved Swift keywords escaped with backticks in method and parameter positions
+	t.Assert(lifeBundle.swift.Contains("public static func `default`(`class`: Int64, `where`: Bool, `self`: Double) -> Int64"))
+
+	// 3. Non-pointer optionals, callbacks/closures, multi-return tuples, and duplicate types emit clear errors
+	let invalidSrc = """
+		@ReprC
+		pub struct DupItem {
+			pub a: I32
+		}
+
+		@ReprC
+		pub struct DupItem {
+			pub b: I32
+		}
+
+		@Export("lin_opt_scalar")
+		pub fun OptScalar(x: ?I64) -> ?String {
+			.None
+		}
+
+		@Export("lin_cb_fn")
+		pub fun WithCallback(cb: Func(I64) -> I64) -> (I64, I64) {
+			(0, 0)
+		}
+		"""
+	let invalidBundle = GenerateFromSource("src/invalid.lin", invalidSrc, Options{ moduleName: "InvalidKit" })
+	t.Assert(invalidBundle.model.HasErrors())
+	var sawDupStruct = false
+	var sawOptParam = false
+	var sawOptRet = false
+	var sawCbParam = false
+	var sawTupleRet = false
+	for d in invalidBundle.model.diagnostics {
+		if d.message.Contains("duplicate exported iOS struct name") {
+			sawDupStruct = true
+		}
+		if d.message.Contains("\"?I64\"") {
+			sawOptParam = true
+		}
+		if d.message.Contains("\"?String\"") {
+			sawOptRet = true
+		}
+		if d.message.Contains("Func(I64)") {
+			sawCbParam = true
+		}
+		if d.message.Contains("(I64, I64)") {
+			sawTupleRet = true
+		}
+	}
+	t.Assert(sawDupStruct, "expected duplicate struct diagnostic")
+	t.Assert(sawOptParam, "expected optional scalar param diagnostic")
+	t.Assert(sawOptRet, "expected optional String return diagnostic")
+	t.Assert(sawCbParam, "expected callback param diagnostic")
+	t.Assert(sawTupleRet, "expected multi-return tuple diagnostic")
+
+	// 4. Deterministic round-trip: GenerateFromSource re-run with reordered declarations produces identical output
+	let srcOrderA = """
+		@ReprC
+		pub struct Alpha {
+			pub v: I32
+		}
+
+		@ReprC
+		pub struct Beta {
+			pub v: I32
+		}
+
+		@Export("lin_a")
+		pub fun FnA(x: Alpha) -> Alpha { x }
+
+		@Export("lin_b")
+		pub fun FnB(y: Beta) -> Beta { y }
+		"""
+	let srcOrderB = """
+		@Export("lin_b")
+		pub fun FnB(y: Beta) -> Beta { y }
+
+		@ReprC
+		pub struct Beta {
+			pub v: I32
+		}
+
+		@Export("lin_a")
+		pub fun FnA(x: Alpha) -> Alpha { x }
+
+		@ReprC
+		pub struct Alpha {
+			pub v: I32
+		}
+		"""
+	let bA = GenerateFromSource("src/a.lin", srcOrderA, Options{ moduleName: "RoundTripKit" })
+	let bB = GenerateFromSource("src/b.lin", srcOrderB, Options{ moduleName: "RoundTripKit" })
+	t.Equal(bA.header, bB.header)
+	t.Equal(bA.moduleMap, bB.moduleMap)
+	t.Equal(bA.swift, bB.swift)
+}
+
+@Bench
+fun BenchIosBridgeCodegen(b: ^testing.Bench) {
+	let src = """
+		@ReprC
+		pub struct Point {
+			pub x: F64
+			pub y: F64
+		}
+
+		@Export("lin_add")
+		pub fun Add(a: I64, b: I64) -> I64 { a + b }
+
+		@Export("lin_greet")
+		pub fun Greet(name: String) -> String ! String { .Ok(name) }
+		"""
+	let model = ExtractModelFromSource("src/bench.lin", src, Options{ moduleName: "BenchKit" })
+	let opts = Options{ moduleName: "BenchKit" }
+	b.Iter(() => {
+		let out = GenerateFromModel(model, opts)
+		b.Keep(out.swift.Len() + out.header.Len())
+	})
+}
