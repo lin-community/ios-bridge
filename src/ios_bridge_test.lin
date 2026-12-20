@@ -53,8 +53,17 @@ fun ReadU32LE(b: String, off: I64) -> I64 {
 }
 
 fun QuoteShellArg(s: String) -> String {
-	if os.HostOS() == "windows" { return "\"" + s + "\"" }
+	if os.HostOS() == "windows" {
+		let norm = s.Replace("/", "\\")
+		if norm.Contains(" ") { return "\"" + norm + "\"" }
+		return norm
+	}
 	"'" + s + "'"
+}
+
+fun RunShellCmd(cmd: String) -> I64 {
+	if os.HostOS() == "windows" { return os.RunCmd("\"" + cmd + "\"") }
+	os.RunCmd(cmd)
 }
 
 fun FindLocalLinBinary() -> String {
@@ -686,7 +695,7 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 
 	// 1. Run `lin check` to execute `[[generators]]` (`phase = "sem"`) via `std.gen`
 	let checkCmd = QuoteShellArg(linBin) + " check " + QuoteShellArg(appDir)
-	t.Equal(os.RunCmd(checkCmd), 0, "std.gen phase=sem ios-bridge generator must pass lin check")
+	t.Equal(RunShellCmd(checkCmd), 0, "std.gen phase=sem ios-bridge generator must pass lin check")
 
 	let genH = fs.ReadText(appDir + "/generated/ios/DemoIosKit.h").Ok() ?? ""
 	let genMap = fs.ReadText(appDir + "/generated/ios/module.modulemap").Ok() ?? ""
@@ -699,7 +708,7 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 	// 2. Cross-compile a real iOS device static archive via `lin build --target aarch64-ios --static`
 	let iosA = tmp + "/libdemo_ios.a"
 	let buildIosCmd = QuoteShellArg(linBin) + " build " + QuoteShellArg(appDir + "/src/lib.lin") + " --target aarch64-ios --static -o " + QuoteShellArg(iosA)
-	t.Equal(os.RunCmd(buildIosCmd), 0, "lin build --target aarch64-ios --static must succeed")
+	t.Equal(RunShellCmd(buildIosCmd), 0, "lin build --target aarch64-ios --static must succeed")
 
 	let ia = fs.ReadText(iosA).Ok() ?? ""
 	t.Assert(ia.StartsWith("!<arch>\n"), "iOS .a archive must have ar magic")
@@ -709,7 +718,7 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 	// 3. Cross-compile iOS Simulator static archive (`aarch64-iossim --static`)
 	let simA = tmp + "/libdemo_iossim.a"
 	let buildSimCmd = QuoteShellArg(linBin) + " build " + QuoteShellArg(appDir + "/src/lib.lin") + " --target aarch64-iossim --static -o " + QuoteShellArg(simA)
-	t.Equal(os.RunCmd(buildSimCmd), 0, "lin build --target aarch64-iossim --static must succeed")
+	t.Equal(RunShellCmd(buildSimCmd), 0, "lin build --target aarch64-iossim --static must succeed")
 	let sa = fs.ReadText(simA).Ok() ?? ""
 	t.Assert(sa.StartsWith("!<arch>\n"), "iOS simulator .a must have ar magic")
 	t.Assert(sa.Contains("_lin_ios_add"), "iOS simulator .a must export _lin_ios_add")
@@ -717,7 +726,7 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 	// 4. Cross-compile iOS shared dylib (`aarch64-ios --shared`) and verify Mach-O 64 + PLATFORM_IOS (2)
 	let iosDylib = tmp + "/libdemo_ios.dylib"
 	let buildDylibCmd = QuoteShellArg(linBin) + " build " + QuoteShellArg(appDir + "/src/lib.lin") + " --target aarch64-ios --shared -o " + QuoteShellArg(iosDylib)
-	t.Equal(os.RunCmd(buildDylibCmd), 0, "lin build --target aarch64-ios --shared must succeed")
+	t.Equal(RunShellCmd(buildDylibCmd), 0, "lin build --target aarch64-ios --shared must succeed")
 	let ib = fs.ReadText(iosDylib).Ok() ?? ""
 	t.Equal(ReadU32LE(ib, 0) & 0xFFFFFFFF, 0xFEEDFACF) // MH_MAGIC_64
 	t.Equal(ReadU32LE(ib, 12), 6) // MH_DYLIB
