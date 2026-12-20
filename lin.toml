@@ -1,6 +1,6 @@
 [package]
 name = "ios-bridge"
-version = "0.1.0"
+version = "0.1.1"
 lin = ">=0.19.1"
 entry = "src"
 description = "Pure-Lin std.gen iOS C header, Clang modulemap, and Swift bridge generator with SwiftPM/XCFramework starter template."
