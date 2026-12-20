@@ -154,22 +154,22 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		attrs: [MakeAttr("ReprC", []), MakeAttr("IosExport", [MakeNamedArg("doc", "2D coordinate.")])]
 		typeParams: []
 		fields: [gen.FieldInfo{
-		name: "x"
-		line: 5
-		typ: "F64"
-		resolvedType: "F64"
-		vis: "pub"
-		isLet: true
-		attrs: []
-	}, gen.FieldInfo{
-		name: "y"
-		line: 6
-		typ: "F64"
-		resolvedType: "F64"
-		vis: "pub"
-		isLet: true
-		attrs: []
-	}]
+			name: "x"
+			line: 5
+			typ: "F64"
+			resolvedType: "F64"
+			vis: "pub"
+			isLet: true
+			attrs: []
+		}, gen.FieldInfo{
+			name: "y"
+			line: 6
+			typ: "F64"
+			resolvedType: "F64"
+			vis: "pub"
+			isLet: true
+			attrs: []
+		}]
 	}
 
 	let recordStruct = gen.StructInfo{
@@ -181,30 +181,30 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		attrs: [MakeAttr("Serialize", [])]
 		typeParams: []
 		fields: [gen.FieldInfo{
-		name: "id"
-		line: 13
-		typ: "I64"
-		resolvedType: "I64"
-		vis: "pub"
-		isLet: true
-		attrs: []
-	}, gen.FieldInfo{
-		name: "default"
-		line: 14
-		typ: "Bool"
-		resolvedType: "Bool"
-		vis: "pub"
-		isLet: false
-		attrs: []
-	}, gen.FieldInfo{
-		name: "avatar"
-		line: 15
-		typ: "List[U8]"
-		resolvedType: "List[U8]"
-		vis: "pub"
-		isLet: false
-		attrs: []
-	}]
+			name: "id"
+			line: 13
+			typ: "I64"
+			resolvedType: "I64"
+			vis: "pub"
+			isLet: true
+			attrs: []
+		}, gen.FieldInfo{
+			name: "default"
+			line: 14
+			typ: "Bool"
+			resolvedType: "Bool"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}, gen.FieldInfo{
+			name: "avatar"
+			line: 15
+			typ: "List[U8]"
+			resolvedType: "List[U8]"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}]
 	}
 
 	let modeEnum = gen.EnumInfo{
@@ -230,20 +230,20 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakePosArg("lin_add_i64")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "a"
-		typ: "I64"
-		resolvedType: "I64"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}, gen.ParamInfo{
-		name: "b"
-		typ: "I64"
-		resolvedType: "I64"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "a"
+			typ: "I64"
+			resolvedType: "I64"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}, gen.ParamInfo{
+			name: "b"
+			typ: "I64"
+			resolvedType: "I64"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "I64"
 		resolvedRetType: "I64"
 	}
@@ -259,13 +259,13 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakePosArg("lin_greet")]), MakeAttr("IosExport", [MakeNamedArg("doc", "Formats a greeting."), MakeNamedArg("throwing", "true")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "class"
-		typ: "String"
-		resolvedType: "String"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "class"
+			typ: "String"
+			resolvedType: "String"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "String"
 		resolvedRetType: "String"
 	}
@@ -281,13 +281,13 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakePosArg("lin_digest")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "in"
-		typ: "List[U8]"
-		resolvedType: "List[U8]"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "in"
+			typ: "List[U8]"
+			resolvedType: "List[U8]"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "List[U8] ! String"
 		resolvedRetType: "Result[List[U8], String]"
 	}
@@ -303,20 +303,20 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakePosArg("lin_scale_vec")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "v"
-		typ: "Vec2"
-		resolvedType: "Vec2"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}, gen.ParamInfo{
-		name: "mode"
-		typ: "RenderMode"
-		resolvedType: "RenderMode"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "v"
+			typ: "Vec2"
+			resolvedType: "Vec2"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}, gen.ParamInfo{
+			name: "mode"
+			typ: "RenderMode"
+			resolvedType: "RenderMode"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "Vec2"
 		resolvedRetType: "Vec2"
 	}
@@ -364,12 +364,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 	t.Assert(h.Contains("#define _Nullable"))
 	t.Assert(h.Contains("typedef int32_t RenderMode;"))
 	t.Assert(h.Contains("RenderMode_Default = 0"))
-	t.Assert(h.Contains("""
-		typedef struct {
-		    double x;
-		    double y;
-		} Vec2;
-		"""))
+	t.Assert(h.Contains("typedef struct {\n    double x;\n    double y;\n} Vec2;"))
 	t.Assert(h.Contains("int64_t lin_add_i64(int64_t a, int64_t b);"))
 	t.Assert(h.Contains("const char *_Nullable lin_greet(const char *_Nonnull class_ptr, int64_t class_len, const char *_Nullable *_Nullable out_error);"))
 	t.Assert(h.Contains("const uint8_t *_Nullable lin_digest(const uint8_t *_Nullable in_ptr, int64_t in_len, int64_t *_Nonnull out_len, const char *_Nullable *_Nullable out_error);"))
@@ -378,12 +373,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 
 	// Verify Clang modulemap golden
 	let mm = bundle.moduleMap
-	t.Assert(mm.Contains("""
-		module AcmeCoreFFI {
-		    header "AcmeCore.h"
-		    export *
-		}
-		"""))
+	t.Assert(mm.Contains("module AcmeCoreFFI {\n    header \"AcmeCore.h\"\n    export *\n}"))
 
 	// Verify Swift wrapper golden sections
 	let sw = bundle.swift
@@ -458,13 +448,13 @@ fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakePosArg("lin_bad_map")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "cfg"
-		typ: "Map[String, String]"
-		resolvedType: "Map[String, String]"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "cfg"
+			typ: "Map[String, String]"
+			resolvedType: "Map[String, String]"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "Unit"
 		resolvedRetType: "Unit"
 	}
