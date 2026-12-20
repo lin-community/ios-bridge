@@ -1,0 +1,10 @@
+[package]
+name = "ios-bridge"
+version = "0.1.0"
+lin = ">=0.18.0"
+entry = "src"
+description = "Pure-Lin std.gen iOS C header, Clang modulemap, and Swift bridge generator with SwiftPM/XCFramework starter template."
+description_zh = "基于 std.gen 的纯 Lin iOS C 头文件、Clang modulemap 与 Swift 桥接代码生成器，附带 SwiftPM 与 XCFramework 工程模板。"
+license = "Apache-2.0"
+
+[dependencies]

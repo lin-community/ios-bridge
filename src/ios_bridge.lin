@@ -1,0 +1,192 @@
+//! High-level iOS C Header / Clang ModuleMap / Swift bridge generation API and `std.gen` (`phase = "sem"`) runner.
+
+import std.fs
+import std.gen
+import std.os
+
+/// Generated iOS bridge artifacts (C umbrella header, Clang modulemap, Swift wrapper) and diagnostics.
+pub struct GeneratedBridge {
+	pub headerFileName: String
+	pub moduleMapFileName: String
+	pub swiftFileName: String
+	pub header: String
+	pub moduleMap: String
+	pub swift: String
+	pub model: BridgeModel
+}
+
+/// Generates C umbrella header, Clang modulemap, and Swift wrapper from a parsed `BridgeModel`.
+pub fun GenerateFromModel(model: BridgeModel, opts: Options) -> GeneratedBridge {
+	GeneratedBridge{
+		headerFileName: opts.EffectiveHeaderFileName()
+		moduleMapFileName: opts.EffectiveModuleMapFileName()
+		swiftFileName: opts.EffectiveSwiftFileName()
+		header: GenerateHeader(model, opts)
+		moduleMap: GenerateModuleMap(opts)
+		swift: GenerateSwift(model, opts)
+		model: model
+	}
+}
+
+/// Extracts a `BridgeModel` from a `std.gen.Snapshot` and generates C Header + ModuleMap + Swift wrapper.
+pub fun Generate(snap: gen.Snapshot, opts: Options) -> GeneratedBridge {
+	let model = ExtractModel(snap, opts)
+	GenerateFromModel(model, opts)
+}
+
+/// Parses a `std.gen` semantic snapshot JSON string and generates C Header + ModuleMap + Swift wrapper.
+pub fun GenerateFromJson(snapshotJson: String, opts: Options) -> Result[GeneratedBridge, String] {
+	match ExtractModelFromJson(snapshotJson, opts) {
+		.Ok(model) => .Ok(GenerateFromModel(model, opts))
+		.Err(e) => .Err(e)
+	}
+}
+
+/// Parses Lin source declarations directly and generates C Header + ModuleMap + Swift wrapper.
+pub fun GenerateFromSource(fileName: String, src: String, opts: Options) -> GeneratedBridge {
+	let model = ExtractModelFromSource(fileName, src, opts)
+	GenerateFromModel(model, opts)
+}
+
+/// Packages generated C header, modulemap, Swift wrapper, and source-mapped diagnostics into a `std.gen.GenOutput`.
+pub fun BuildGenOutput(snap: gen.Snapshot, opts: Options) -> gen.GenOutput {
+	let bundle = Generate(snap, opts)
+	var out = gen.GenOutput.New()
+	for d in bundle.model.diagnostics {
+		if d.severity == "error" {
+			out.Error(d.file, d.line, d.message)
+		} else {
+			out.Warning(d.file, d.line, d.message)
+		}
+	}
+	out.AddFile(bundle.headerFileName, bundle.header)
+	out.AddFile(bundle.moduleMapFileName, bundle.moduleMap)
+	out.AddFile(bundle.swiftFileName, bundle.swift)
+	out
+}
+
+/// Executes the iOS bridge generator against an explicit `std.gen.GenInput` context,
+/// writing generated files, cleaning stale files, and emitting source-mapped diagnostics.
+pub fun RunInput(inp: gen.GenInput, opts: Options) -> I64 {
+	let snap = match gen.ParseSnapshot(inp.snapshotJson) {
+		.Ok(s) => s
+		.Err(e) => {
+			var errOut = gen.GenOutput.New()
+			errOut.Error("lin.toml", 1, e)
+			return errOut.EmitTo(inp.outputDir, inp.diagOutPath)
+		}
+	}
+	let out = BuildGenOutput(snap, opts)
+	out.EmitTo(inp.outputDir, inp.diagOutPath)
+}
+
+fun ParseBoolFlag(raw: String, fallback: Bool) -> Bool {
+	match AsciiLower(raw.Trim()) {
+		"1" | "true" | "yes" | "on" => true
+		"0" | "false" | "no" | "off" => false
+		_ => fallback
+	}
+}
+
+struct CliConfig {
+	opts: Options
+	customSnapPath: String
+	customOutDir: String
+}
+
+fun ApplyEnvAndArgsOverrides(baseOpts: Options, args: List[String]) -> CliConfig {
+	var opts = baseOpts
+	var customSnapPath = ""
+	var customOutDir = ""
+
+	let envMod = os.Env("LIN_IOS_MODULE").Trim()
+	if envMod.Len() > 0 {
+		opts.moduleName = envMod
+	}
+	let envFfi = os.Env("LIN_IOS_FFI_MODULE").Trim()
+	if envFfi.Len() > 0 {
+		opts.ffiModuleName = envFfi
+	}
+	let envHdr = os.Env("LIN_IOS_HEADER").Trim()
+	if envHdr.Len() > 0 {
+		opts.headerOutFile = envHdr
+	}
+	let envMap = os.Env("LIN_IOS_MODULEMAP").Trim()
+	if envMap.Len() > 0 {
+		opts.moduleMapOutFile = envMap
+	}
+	let envSwift = os.Env("LIN_IOS_SWIFT").Trim()
+	if envSwift.Len() > 0 {
+		opts.swiftOutFile = envSwift
+	}
+	let envSendable = os.Env("LIN_IOS_SENDABLE")
+	if envSendable.Len() > 0 {
+		opts.emitSendable = ParseBoolFlag(envSendable, opts.emitSendable)
+	}
+
+	var i = 1
+	for i < args.Len() {
+		let a = args[i]
+		if a == "--module" && i + 1 < args.Len() {
+			opts.moduleName = args[i + 1].Trim()
+			i += 2
+		} else if a == "--ffi-module" && i + 1 < args.Len() {
+			opts.ffiModuleName = args[i + 1].Trim()
+			i += 2
+		} else if a == "--header-out" && i + 1 < args.Len() {
+			opts.headerOutFile = args[i + 1].Trim()
+			i += 2
+		} else if a == "--modulemap-out" && i + 1 < args.Len() {
+			opts.moduleMapOutFile = args[i + 1].Trim()
+			i += 2
+		} else if a == "--swift-out" && i + 1 < args.Len() {
+			opts.swiftOutFile = args[i + 1].Trim()
+			i += 2
+		} else if a == "--snapshot" && i + 1 < args.Len() {
+			customSnapPath = args[i + 1].Trim()
+			i += 2
+		} else if a == "--out-dir" && i + 1 < args.Len() {
+			customOutDir = args[i + 1].Trim()
+			i += 2
+		} else if a == "--no-sendable" {
+			opts.emitSendable = false
+			i += 1
+		} else if a == "--no-banner" {
+			opts.emitBanner = false
+			i += 1
+		} else {
+			i += 1
+		}
+	}
+
+	CliConfig{
+		opts: opts
+		customSnapPath: customSnapPath
+		customOutDir: customOutDir
+	}
+}
+
+/// Entrypoint helper for `lin.toml` `[[generators]]` (`phase = "sem"`) with custom default `Options`.
+/// Honors `LIN_GEN_*` compiler environment variables, `LIN_IOS_*` overrides, and standalone CLI flags.
+pub fun RunCliWithOptions(defaultOpts: Options) -> I64 {
+	var inp = gen.ReadInput()
+	let cfg = ApplyEnvAndArgsOverrides(defaultOpts, os.Args())
+	if cfg.customOutDir.Len() > 0 {
+		inp.outputDir = cfg.customOutDir
+	}
+	if inp.snapshotJson.Len() == 0 && cfg.customSnapPath.Len() > 0 {
+		inp.snapshotPath = cfg.customSnapPath
+		inp.snapshotJson = fs.ReadText(cfg.customSnapPath).Ok() ?? ""
+	}
+	RunInput(inp, cfg.opts)
+}
+
+/// Standard `pub fun Main() -> I64 { ios_bridge.RunCli() }` entrypoint for `lin.toml` `[[generators]]`.
+pub fun RunCli() -> I64 {
+	RunCliWithOptions(Options.Default())
+}
+
+/// Alias for `RunCli()` matching `lin-community` `std.gen` generator conventions.
+pub fun RunGenerator() -> I64 {
+	RunCli()
+}

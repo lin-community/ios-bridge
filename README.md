@@ -1,0 +1,103 @@
+# ios-bridge
+
+Pure-Lin, zero-dependency `std.gen` iOS C umbrella header (`<Module>.h`), Clang `module.modulemap`, and idiomatic Swift wrapper (`<Module>.swift`) generator with a SwiftPM & XCFramework starter template.
+
+基于 `std.gen` 的纯 Lin iOS C 头文件、Clang `module.modulemap` 与 Swift 桥接代码生成器，附带 SwiftPM 与 XCFramework 工程模板。
+
+## Features
+
+- **100% Pure Lin (`[pure]`)**: Zero external dependencies and zero FFI/native imports in library source code.
+- **Typed `BridgeModel` Extraction**:
+  - Reads Lin `@Export` functions, `@ReprC` structs/enums, `@Serialize` structs, and optional `@IosExport` / `@IosSkip` annotations from `std.gen.Snapshot`, semantic JSON snapshots, or direct Lin source.
+  - Maps `I8..I64`, `U8..U64`, `ISize`/`USize`, `F32`/`F64`, `Bool`, `String`, `List[U8]` (`Data`), `Unit`, raw pointers, `@ReprC` structs/enums, `@Serialize` structs, and `T ! E` / `Result[T, E]` throwing functions.
+- **C Umbrella Header (`<Module>.h`) & Clang `module.modulemap`**:
+  - Emits `#include <stdint.h>`, `<stdbool.h>`, `<stddef.h>`, `extern "C"` guards, portable `_Nonnull` / `_Nullable` nullability annotations, `@ReprC` C structs/enums, and C ABI prototypes.
+  - Emits Clang `module <Module>FFI { header "<Module>.h" export * }`.
+- **Idiomatic Swift Wrapper (`<Module>.swift`)**:
+  - `import Foundation` and `import <Module>FFI`.
+  - Swift `Sendable` + `Equatable` structs (`Codable` for `@Serialize`, `toC()` / `init(cValue:)` for `@ReprC`), `CaseIterable` integer-backed enums, backtick keyword escaping (`` `default` ``, `` `class` ``, `` `in` ``, etc.).
+  - Safe `String` UTF-8 bridging (`utf8CString.withUnsafeBufferPointer` / `String(cString:)`), `Data` bridging (`withUnsafeBytes` / `Data(bytes:count:)`), and typed `<Module>Error` throwing wrappers (`throws`).
+- **SwiftPM & XCFramework Starter Template (`templates/ios/`)**:
+  - `Package.swift` (`.binaryTarget` `.xcframework` + Swift wrapper target) and `build-xcframework.sh` (cross-compiling `aarch64-ios` + `aarch64-iossim` via `lin build --static` and packaging with `xcodebuild -create-xcframework`).
+
+## Installation
+
+```toml
+[dependencies]
+"lin-community/ios-bridge" = "0.1.0"
+```
+
+```bash
+lin fetch
+```
+
+## Usage with `[[generators]]` (`std.gen`)
+
+Register a `phase = "sem"` generator in your project's `lin.toml`:
+
+```toml
+[package]
+name = "my_ios_core"
+version = "0.1.0"
+entry = "src"
+
+[dependencies]
+"lin-community/ios-bridge" = "0.1.0"
+
+[[generators]]
+name = "ios_swift"
+phase = "sem"
+entry = "tools/ios_gen.lin"
+output = "generated/ios"
+```
+
+Create `tools/ios_gen.lin`:
+
+```lin
+import ios_bridge
+
+pub fun Main() -> I64 {
+	let opts = ios_bridge.Options{
+		moduleName: "MyIosCore"
+	}
+	ios_bridge.RunCliWithOptions(opts)
+}
+```
+
+Or use `ios_bridge.RunCli()` / `ios_bridge.RunGenerator()`, configurable via environment variables (`LIN_IOS_MODULE`, `LIN_IOS_FFI_MODULE`, `LIN_IOS_HEADER`, `LIN_IOS_MODULEMAP`, `LIN_IOS_SWIFT`, `LIN_IOS_SENDABLE`) or CLI flags (`--module`, `--ffi-module`, `--header-out`, `--modulemap-out`, `--swift-out`, `--no-sendable`, `--no-banner`, `--snapshot`, `--out-dir`).
+
+## Cross-Compiling iOS Static Archives & XCFrameworks
+
+Lin natively cross-compiles iOS Mach-O static archives (`.a` with BSD `__.SYMDEF`) and dynamic libraries (`.dylib` with `LC_BUILD_VERSION`):
+
+```bash
+lin build . --target aarch64-ios    --static -o .lin/ios-build/ios-arm64/liblin_bridge.a
+lin build . --target aarch64-iossim --static -o .lin/ios-build/iossim-arm64/liblin_bridge.a
+```
+
+See `templates/ios/` (`Package.swift`, `build-xcframework.sh`) for packaging the static libraries + generated `<Module>.h` + `module.modulemap` into a SwiftPM-ready `.xcframework`.
+
+> **Note**: In Lin 0.18.0 / 0.19.0-dev, `aarch64-ios` and `aarch64-iossim` are natively supported; `x86_64-iossim` is not yet supported by the x64 native backend (`BE009`), so `build-xcframework.sh` defaults to `INCLUDE_X86_64_SIM=auto` and automatically invokes `lipo` once `x86_64-iossim` becomes available.
+
+## Programmatic API
+
+```lin
+import ios_bridge
+
+pub fun Main() -> I64 {
+	let src = """
+		@Export("lin_ios_add")
+		@NoGC
+		pub fun IosAdd(a: I64, b: I64) -> I64 { a + b }
+		"""
+	let out = ios_bridge.GenerateFromSource("src/math.lin", src, ios_bridge.Options{ moduleName: "MathKit" })
+	Println(out.header)
+	Println(out.moduleMap)
+	Println(out.swift)
+	0
+}
+```
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).
