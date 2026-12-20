@@ -544,6 +544,11 @@ fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
 	t.Assert(sawUnsupported, "expected unsupported parameter diagnostic")
 	t.Assert(sawGeneric, "expected generic function diagnostic")
 	t.Assert(sawDup, "expected duplicate C symbol diagnostic")
+
+	// IB-1 regression: BuildGenOutput must NOT register any files when model has errors
+	let errOut = BuildGenOutput(snap, Options{ moduleName: "123Invalid" })
+	t.Equal(errOut.files.Len(), 0, "BuildGenOutput must not emit files on error")
+	t.Assert(errOut.diagnostics.Len() >= 4)
 }
 
 @Test
@@ -588,6 +593,41 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 	t.Equal(RunInput(badInp, Options{ moduleName: "NewKit" }), 1)
 	t.Assert((fs.ReadText(diagPath).Ok() ?? "").Contains("error|lin.toml|1|"))
 
+	// IB-1 regression: RunInput with model validation errors must not write files to outputDir
+	let errOutDir = tmp + "/ios_err_out"
+	let errDiagPath = tmp + "/ios_err_diag.txt"
+	let errModelInp = gen.GenInput{
+		phase: "sem"
+		projectDir: "."
+		outputDir: errOutDir
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: sampleJson
+		diagOutPath: errDiagPath
+	}
+	t.Equal(RunInput(errModelInp, Options{ moduleName: "123Bad" }), 1)
+	t.Assert(!fs.Exists(errOutDir + "/123Bad.h"), "must not emit header when model has errors")
+	t.Assert(!fs.Exists(errOutDir + "/123Bad.swift"), "must not emit Swift file when model has errors")
+	t.Assert((fs.ReadText(errDiagPath).Ok() ?? "").Contains("invalid iOS moduleName"))
+
+	// Unwritable output directory (existing regular file) must fail with readable error diagnostic
+	let fileBlockingDir = tmp + "/not_a_directory"
+	t.Assert(fs.WriteText(fileBlockingDir, "blocker").Ok() != .None)
+	let writeFailDiag = tmp + "/ios_write_fail_diag.txt"
+	let writeFailInp = gen.GenInput{
+		phase: "sem"
+		projectDir: "."
+		outputDir: fileBlockingDir
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: sampleJson
+		diagOutPath: writeFailDiag
+	}
+	t.Equal(RunInput(writeFailInp, Options{ moduleName: "GoodKit" }), 1)
+	let writeFailMsg = fs.ReadText(writeFailDiag).Ok() ?? ""
+	t.Assert(writeFailMsg.Contains("not_a_directory"), "write failure diagnostic must name target path")
+	t.Assert(writeFailMsg.Contains("existing file"), "write failure diagnostic must be human-readable")
+
 	// CLI flag overrides
 	let cfg = ApplyEnvAndArgsOverrides(Options.Default(), ["gen", "--module", "CryptoKitLin", "--ffi-module", "CryptoLinC", "--header-out", "inc/CryptoKitLin.h", "--modulemap-out", "inc/module.modulemap", "--swift-out", "src/CryptoKitLin.swift", "--no-sendable", "--no-banner", "--snapshot", "snap.json", "--out-dir", "out"])
 	t.Equal(cfg.opts.EffectiveModuleName(), "CryptoKitLin")
@@ -605,7 +645,10 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 	let linBin = FindLocalLinBinary()
 	let pkgDir = FindLocalPkgDir()
-	if linBin == "" || pkgDir == "" { return }
+	if linBin == "" || pkgDir == "" {
+		t.Skip("local lin compiler or ios-bridge package directory not found")
+		return
+	}
 
 	let tmp = t.TempDir().Replace("\\", "/")
 	let appDir = tmp + "/ios_e2e_app"
