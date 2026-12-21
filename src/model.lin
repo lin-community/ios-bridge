@@ -570,6 +570,29 @@ fun RegisterAlias(modAlias: String, origName: String, targetName: String, aliasM
 	aliasMap.Set(origName, targetName)
 }
 
+fun IsKnownReprCStruct(structs: List[BridgeStruct], name: String) -> Bool {
+	for st in structs {
+		if (st.name == name || st.swiftName == name) && st.isReprC { return true }
+	}
+	false
+}
+
+fun IsKnownReprCEnum(enums: List[BridgeEnum], name: String) -> Bool {
+	for en in enums {
+		if (en.name == name || en.swiftName == name) && en.isReprC { return true }
+	}
+	false
+}
+
+fun IsFfiSafeBridgeType(bt: BridgeType, structs: List[BridgeStruct], enums: List[BridgeEnum]) -> Bool {
+	match bt {
+		.Bool | .I8 | .I16 | .I32 | .I64 | .U8 | .U16 | .U32 | .U64 | .ISize | .USize | .F32 | .F64 | .RawPtr(_) | .Unit => true
+		.Struct(name) => IsKnownReprCStruct(structs, name)
+		.Enum(name) => IsKnownReprCEnum(enums, name)
+		_ => false
+	}
+}
+
 /// Validates a `BridgeModel` against `opts`, appending source-mapped error diagnostics.
 pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 	if !IsValidCSymbol(opts.EffectiveModuleName()) {
@@ -621,7 +644,16 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 						message: "unsupported iOS bridge field type \"" + raw + "\" in struct \"" + st.name + "." + fld.name + "\""
 					})
 				}
-				_ => {}
+				_ => {
+					if st.isReprC && !IsFfiSafeBridgeType(fld.typ, model.structs, model.enums) {
+						model.diagnostics.Push(gen.GenDiagnostic{
+							severity: "error"
+							file: st.file
+							line: if fld.line > 0 { fld.line } else { st.line }
+							message: "SEM043: @ReprC struct \"" + st.name + "\" field \"" + fld.name + "\" type \"" + fld.rawType + "\" is not FFI-safe"
+						})
+					}
+				}
 			}
 		}
 	}
@@ -675,7 +707,16 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 						message: "Unit parameter \"" + p.name + "\" is not supported in iOS C ABI function \"" + fn.linName + "\""
 					})
 				}
-				_ => {}
+				_ => {
+					if !IsFfiSafeBridgeType(p.typ, model.structs, model.enums) {
+						model.diagnostics.Push(gen.GenDiagnostic{
+							severity: "error"
+							file: fn.file
+							line: fn.line
+							message: "SEM043: @Export function \"" + fn.linName + "\" parameter type \"" + p.rawType + "\" is not FFI-safe"
+						})
+					}
+				}
 			}
 		}
 		match fn.retType {
@@ -687,7 +728,16 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 					message: "unsupported iOS bridge return type \"" + raw + "\" in \"" + fn.linName + "\""
 				})
 			}
-			_ => {}
+			_ => {
+				if !IsFfiSafeBridgeType(fn.retType, model.structs, model.enums) {
+					model.diagnostics.Push(gen.GenDiagnostic{
+						severity: "error"
+						file: fn.file
+						line: fn.line
+						message: "SEM043: @Export function \"" + fn.linName + "\" return type \"" + fn.rawRetType + "\" is not FFI-safe"
+					})
+				}
+			}
 		}
 	}
 }

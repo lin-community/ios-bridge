@@ -206,8 +206,16 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
-			name: "avatar"
+			name: "name"
 			line: 15
+			typ: "String"
+			resolvedType: "String"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}, gen.FieldInfo{
+			name: "avatar"
+			line: 16
 			typ: "List[U8]"
 			resolvedType: "List[U8]"
 			vis: "pub"
@@ -265,40 +273,18 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		file: "src/text.lin"
 		line: 40
 		vis: "pub"
-		attrs: [MakeAttr("Export", [MakePosArg("lin_greet")]), MakeAttr("IosExport", [MakeNamedArg("doc", "Formats a greeting."), MakeNamedArg("throwing", "true")])]
+		attrs: [MakeAttr("Export", [MakePosArg("lin_greet")]), MakeAttr("IosExport", [MakeNamedArg("doc", "Computes a score."), MakeNamedArg("throwing", "true")])]
 		typeParams: []
 		params: [gen.ParamInfo{
 			name: "class"
-			typ: "String"
-			resolvedType: "String"
+			typ: "I64"
+			resolvedType: "I64"
 			isVar: false
 			isSelf: false
 			isVariadic: false
 		}]
-		retType: "String"
-		resolvedRetType: "String"
-	}
-
-	let fnDigest = gen.FuncInfo{
-		owner: ""
-		traitName: ""
-		name: "DigestBytes"
-		modAlias: ""
-		file: "src/crypto.lin"
-		line: 50
-		vis: "pub"
-		attrs: [MakeAttr("Export", [MakePosArg("lin_digest")])]
-		typeParams: []
-		params: [gen.ParamInfo{
-			name: "in"
-			typ: "List[U8]"
-			resolvedType: "List[U8]"
-			isVar: false
-			isSelf: false
-			isVariadic: false
-		}]
-		retType: "List[U8] ! String"
-		resolvedRetType: "Result[List[U8], String]"
+		retType: "I64"
+		resolvedRetType: "I64 ! String"
 	}
 
 	let fnScale = gen.FuncInfo{
@@ -351,7 +337,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modules: []
 		structs: [recordStruct, vecStruct]
 		enums: [modeEnum]
-		functions: [fnDigest, fnAdd, fnScale, fnSkip, fnGreet]
+		functions: [fnAdd, fnScale, fnSkip, fnGreet]
 	}
 
 	let opts = Options{ moduleName: "AcmeCore" }
@@ -375,8 +361,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 	t.Assert(h.Contains("RenderMode_Default = 0"))
 	t.Assert(h.Contains("typedef struct {\n    double x;\n    double y;\n} Vec2;"))
 	t.Assert(h.Contains("int64_t lin_add_i64(int64_t a, int64_t b);"))
-	t.Assert(h.Contains("const char *_Nullable lin_greet(const char *_Nonnull class_ptr, int64_t class_len, const char *_Nullable *_Nullable out_error);"))
-	t.Assert(h.Contains("const uint8_t *_Nullable lin_digest(const uint8_t *_Nullable in_ptr, int64_t in_len, int64_t *_Nonnull out_len, const char *_Nullable *_Nullable out_error);"))
+	t.Assert(h.Contains("int64_t lin_greet(int64_t class, const char *_Nullable *_Nullable out_error);"))
 	t.Assert(h.Contains("Vec2 lin_scale_vec(const Vec2 *_Nonnull v, RenderMode mode);"))
 	t.Assert(!h.Contains("lin_secret"))
 
@@ -396,16 +381,12 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 	t.Assert(sw.Contains("internal init(cValue: AcmeCoreFFI.Vec2)"))
 	t.Assert(sw.Contains("public struct UserProfile: Sendable, Equatable, Codable"))
 	t.Assert(sw.Contains("public var `default`: Bool"))
+	t.Assert(sw.Contains("public var name: String"))
 	t.Assert(sw.Contains("public var avatar: Data"))
 	t.Assert(sw.Contains("public enum AcmeCore {"))
 	t.Assert(sw.Contains("public static func addI64(a: Int64, b: Int64) -> Int64"))
-	t.Assert(sw.Contains("public static func greetUser(`class`: String) throws -> String"))
-	t.Assert(sw.Contains("`class`.utf8CString.withUnsafeBufferPointer"))
+	t.Assert(sw.Contains("public static func greetUser(`class`: Int64) throws -> Int64"))
 	t.Assert(sw.Contains("throw AcmeCoreError.ffiError(String(cString: errPtr))"))
-	t.Assert(sw.Contains("throw AcmeCoreError.nullPointer(\"lin_greet\")"))
-	t.Assert(sw.Contains("public static func digestBytes(`in`: Data) throws -> Data"))
-	t.Assert(sw.Contains("`in`.withUnsafeBytes"))
-	t.Assert(sw.Contains("return Data(bytes: ptr, count: Int(outLen))"))
 	t.Assert(sw.Contains("public static func scaleVec(v: Vec2, mode: RenderMode) -> Vec2"))
 	t.Assert(sw.Contains("withUnsafePointer(to: &c_v)"))
 	t.Assert(!sw.Contains("secretHook"))
@@ -431,7 +412,7 @@ fun TestDirectSourceExtraction(t: ^testing.Test) {
 		}
 
 		@Export("lin_parse_int")
-		pub fun ParseInt(text: String) -> I64 ! String {
+		pub fun ParseInt(raw: *U8, len: I64) -> I64 ! String {
 			.Ok(0)
 		}
 		"""
@@ -440,8 +421,8 @@ fun TestDirectSourceExtraction(t: ^testing.Test) {
 	t.Equal(bundle.model.structs.Len(), 1)
 	t.Equal(bundle.model.functions.Len(), 2)
 	t.Assert(bundle.header.Contains("int64_t lin_area(const Size2D *_Nonnull s);"))
-	t.Assert(bundle.header.Contains("int64_t lin_parse_int(const char *_Nonnull text_ptr, int64_t text_len, const char *_Nullable *_Nullable out_error);"))
-	t.Assert(bundle.swift.Contains("public static func parseInt(text: String) throws -> Int64"))
+	t.Assert(bundle.header.Contains("int64_t lin_parse_int(uint8_t *_Nullable raw, int64_t len, const char *_Nullable *_Nullable out_error);"))
+	t.Assert(bundle.swift.Contains("public static func parseInt(raw: UnsafeMutablePointer<UInt8>?, len: Int64) throws -> Int64"))
 }
 
 @Test
@@ -748,7 +729,7 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 }
 
 @Test
-fun TestEmptyInterfaceKeywordsOptionalsCallbacksAndStringLifetime(t: ^testing.Test) {
+fun TestEmptyInterfaceKeywordsOptionalsCallbacksAndFfiDiagnostics(t: ^testing.Test) {
 	// 1. Empty interface (0 structs, 0 enums, 0 functions) produces valid header, modulemap, and Swift wrapper
 	let emptySnap = gen.Snapshot{
 		schemaVersion: 1
@@ -765,15 +746,10 @@ fun TestEmptyInterfaceKeywordsOptionalsCallbacksAndStringLifetime(t: ^testing.Te
 	t.Assert(emptyBundle.moduleMap.Contains("module EmptyKitFFI"))
 	t.Assert(emptyBundle.swift.Contains("public enum EmptyKit {\n}\n"))
 
-	// 2. Swift string lifetime & nullable pointer / optional handling (both throwing & non-throwing)
+	// 2. Nullable raw pointers and Swift keyword escaping in exported FFI-safe signatures
 	let lifetimeSrc = """
-		@Export("lin_echo_str")
-		pub fun EchoStr(msg: String) -> String {
-			msg
-		}
-
-		@Export("lin_parse_str")
-		pub fun ParseStr(input: String, rawBuf: ?*U8, cBuf: ?*CChar) -> String ! String {
+		@Export("lin_parse_ptrs")
+		pub fun ParsePtrs(input: I64, rawBuf: ?*U8, cBuf: ?*CChar) -> I64 ! String {
 			.Ok(input)
 		}
 
@@ -785,17 +761,9 @@ fun TestEmptyInterfaceKeywordsOptionalsCallbacksAndStringLifetime(t: ^testing.Te
 		"""
 	let lifeBundle = GenerateFromSource("src/life.lin", lifetimeSrc, Options{ moduleName: "LifeKit" })
 	t.Assert(!lifeBundle.model.HasErrors(), "nullable raw pointers and Swift keywords must extract cleanly")
-	// Non-throwing string return uses safe fallback on NULL pointer
-	t.Assert(lifeBundle.swift.Contains("msg.utf8CString.withUnsafeBufferPointer"))
-	t.Assert(lifeBundle.swift.Contains("let msgLen = Int64(max(0, msgBuf.count - 1))"))
-	t.Assert(lifeBundle.swift.Contains("guard let ptr = raw else { return \"\" }"))
-	t.Assert(lifeBundle.swift.Contains("return String(cString: ptr)"))
-	// Throwing string return throws nullPointer on NULL and propagates errPtr
-	t.Assert(lifeBundle.swift.Contains("public static func parseStr(input: String, rawBuf: UnsafeMutablePointer<UInt8>?, cBuf: UnsafeMutablePointer<CChar>?) throws -> String"))
+	t.Assert(lifeBundle.swift.Contains("public static func parsePtrs(input: Int64, rawBuf: UnsafeMutablePointer<UInt8>?, cBuf: UnsafeMutablePointer<CChar>?) throws -> Int64"))
 	t.Assert(lifeBundle.swift.Contains("throw LifeKitError.ffiError(String(cString: errPtr))"))
-	t.Assert(lifeBundle.swift.Contains("throw LifeKitError.nullPointer(\"lin_parse_str\")"))
-	t.Assert(lifeBundle.header.Contains("uint8_t *_Nullable rawBuf, char *_Nullable cBuf"))
-	// Reserved Swift keywords escaped with backticks in method and parameter positions
+	t.Assert(lifeBundle.header.Contains("int64_t lin_parse_ptrs(int64_t input, uint8_t *_Nullable rawBuf, char *_Nullable cBuf, const char *_Nullable *_Nullable out_error);"))
 	t.Assert(lifeBundle.swift.Contains("public static func `default`(`class`: Int64, `where`: Bool, `self`: Double) -> Int64"))
 
 	// 3. Non-pointer optionals, callbacks/closures, multi-return tuples, and duplicate types emit clear errors
@@ -892,6 +860,278 @@ fun TestEmptyInterfaceKeywordsOptionalsCallbacksAndStringLifetime(t: ^testing.Te
 	t.Equal(bA.swift, bB.swift)
 }
 
+@Test
+fun TestNestedReprCRenamedTypesGoldens(t: ^testing.Test) {
+	let src = """
+		@IosExport(name: "RenamedMode")
+		@ReprC
+		enum(I32) Mode {
+			Low = 0
+			High = 1
+		}
+
+		@IosExport(name: "RenamedPoint", doc: "Renamed 2D point.")
+		@ReprC
+		pub struct Point {
+			pub x: F64
+			pub y: F64
+		}
+
+		@ReprC
+		pub struct AlphaSegment {
+			pub start: Point
+			pub end: Point
+			pub mode: Mode
+		}
+
+		@Export("lin_segment_len")
+		pub fun SegmentLen(s: AlphaSegment) -> F64 {
+			0.0
+		}
+
+		@Export("lin_next_mode")
+		pub fun NextMode(m: Mode) -> Mode {
+			m
+		}
+		"""
+	let bundle = GenerateFromSource("src/seg.lin", src, Options{ moduleName: "GeomSwiftKit" })
+	t.Assert(!bundle.model.HasErrors(), "nested @ReprC structs and renamed types must validate cleanly")
+
+	// C header: renamed typedefs, dependency-ordered nested struct, resolved field/function types.
+	let h = bundle.header
+	t.Assert(h.Contains("typedef int32_t RenamedMode;"))
+	t.Assert(h.Contains("RenamedMode_Low = 0"))
+	t.Assert(h.Contains("RenamedMode_High = 1"))
+	t.Assert(h.Contains("""
+		typedef struct {
+		    double x;
+		    double y;
+		} RenamedPoint;
+		"""))
+	t.Assert(h.Contains("""
+		} RenamedPoint;
+
+		typedef struct {
+		    RenamedPoint start;
+		    RenamedPoint end;
+		    RenamedMode mode;
+		} AlphaSegment;
+		"""))
+	t.Assert(h.Contains("double lin_segment_len(const AlphaSegment *_Nonnull s);"))
+	t.Assert(h.Contains("RenamedMode lin_next_mode(RenamedMode m);"))
+
+	// Swift wrapper: renamed declarations and nested toC()/init(cValue:) bridging.
+	let sw = bundle.swift
+	t.Assert(sw.Contains("public enum RenamedMode: Int32, Sendable, Equatable, CaseIterable"))
+	t.Assert(sw.Contains("public struct RenamedPoint: Sendable, Equatable"))
+	t.Assert(sw.Contains("public struct AlphaSegment: Sendable, Equatable"))
+	t.Assert(sw.Contains("public var start: RenamedPoint"))
+	t.Assert(sw.Contains("public var end: RenamedPoint"))
+	t.Assert(sw.Contains("public var mode: RenamedMode"))
+	t.Assert(sw.Contains("public init(start: RenamedPoint, end: RenamedPoint, mode: RenamedMode)"))
+	t.Assert(sw.Contains("GeomSwiftKitFFI.AlphaSegment(start: self.start.toC(), end: self.end.toC(), mode: self.mode.rawValue)"))
+	t.Assert(sw.Contains("self.start = RenamedPoint(cValue: cValue.start)"))
+	t.Assert(sw.Contains("self.end = RenamedPoint(cValue: cValue.end)"))
+	t.Assert(sw.Contains("self.mode = RenamedMode(rawValue: cValue.mode) ?? RenamedMode.allCases[0]"))
+	t.Assert(sw.Contains("public static func segmentLen(s: AlphaSegment) -> Double"))
+	t.Assert(sw.Contains("var c_s = s.toC()"))
+	t.Assert(sw.Contains("withUnsafePointer(to: &c_s)"))
+	t.Assert(sw.Contains("public static func nextMode(m: RenamedMode) throws -> RenamedMode"))
+	t.Assert(sw.Contains("throw GeomSwiftKitError.invalidEnumValue(\"RenamedMode\", Int64(raw))"))
+}
+
+@Test
+fun TestCodegenResolvesSwiftNameFromProgrammaticModel(t: ^testing.Test) {
+	var model = BridgeModel.New()
+	let xFld = BridgeField{
+		name: "x"
+		swiftName: "x"
+		typ: .F64
+		rawType: "F64"
+		isLet: false
+		line: 2
+	}
+	model.AddEnum(BridgeEnum{
+		name: "Mode"
+		swiftName: "RenamedMode"
+		baseType: "I32"
+		isReprC: true
+		doc: ""
+		file: "src/model.lin"
+		line: 1
+		variants: [BridgeEnumVariant{ name: "Low"; swiftName: "low"; rawValue: 0 }]
+	})
+	model.AddStruct(BridgeStruct{
+		name: "Point"
+		swiftName: "RenamedPoint"
+		isReprC: true
+		isSerialize: false
+		doc: ""
+		file: "src/model.lin"
+		line: 2
+		fields: [xFld]
+	})
+	model.AddStruct(BridgeStruct{
+		name: "Box"
+		swiftName: "Box"
+		isReprC: true
+		isSerialize: false
+		doc: ""
+		file: "src/model.lin"
+		line: 3
+		fields: [BridgeField{
+			name: "p"
+			swiftName: "p"
+			typ: .Struct("Point")
+			rawType: "Point"
+			isLet: false
+			line: 4
+		}, BridgeField{
+			name: "m"
+			swiftName: "m"
+			typ: .Enum("Mode")
+			rawType: "Mode"
+			isLet: false
+			line: 5
+		}]
+	})
+	let bundle = GenerateFromModel(model, Options{ moduleName: "ModelKit" })
+	t.Assert(bundle.header.Contains("""
+		typedef struct {
+		    RenamedPoint p;
+		    RenamedMode m;
+		} Box;
+		"""))
+	t.Assert(bundle.swift.Contains("public var p: RenamedPoint"))
+	t.Assert(bundle.swift.Contains("public var m: RenamedMode"))
+	t.Assert(bundle.swift.Contains("ModelKitFFI.Box(p: self.p.toC(), m: self.m.rawValue)"))
+	t.Assert(bundle.swift.Contains("self.p = RenamedPoint(cValue: cValue.p)"))
+	t.Assert(bundle.swift.Contains("self.m = RenamedMode(rawValue: cValue.m) ?? RenamedMode.allCases[0]"))
+}
+
+@Test
+fun TestFfiSafeValidationConsistentWithSem043(t: ^testing.Test) {
+	let src = """
+		@ReprC
+		pub struct BadReprC {
+			pub label: String
+			pub data: List[U8]
+		}
+
+		@ReprC
+		pub struct GoodInner {
+			pub v: I64
+		}
+
+		@Serialize
+		pub struct NotReprC {
+			pub v: I64
+		}
+
+		@ReprC
+		enum(U8) GoodMode {
+			One = 1
+		}
+
+		@IosExport
+		pub enum FreeMode {
+			Zero = 0
+		}
+
+		@Export("lin_bad_str")
+		pub fun BadStr(s: String) -> I64 { 0 }
+
+		@Export("lin_bad_bytes")
+		pub fun BadBytes(b: List[U8]) -> I64 { 0 }
+
+		@Export("lin_bad_ret")
+		pub fun BadRet() -> String { "" }
+
+		@Export("lin_bad_struct")
+		pub fun BadStruct(s: NotReprC) -> I64 { s.v }
+
+		@Export("lin_bad_enum")
+		pub fun BadEnum(m: FreeMode) -> I64 { 0 }
+
+		@Export("lin_good")
+		pub fun GoodOk(x: GoodInner, m: GoodMode) -> GoodInner { x }
+		"""
+	let bundle = GenerateFromSource("src/ffi_bad.lin", src, Options{ moduleName: "CheckKit" })
+	t.Assert(bundle.model.HasErrors(), "non-FFI-safe @Export/@ReprC types must produce diagnostics")
+
+	var semCount = 0
+	var joined = StringBuilder.New()
+	for d in bundle.model.diagnostics {
+		joined.Append(d.message + "\n")
+		if d.message.Contains("SEM043") {
+			semCount += 1
+		}
+		if d.message.Contains("GoodOk") || d.message.Contains("GoodInner") || d.message.Contains("GoodMode") {
+			t.Assert(false, "valid FFI-safe signature must not emit diagnostics: " + d.message)
+		}
+	}
+	let all = joined.Build()
+	t.Assert(semCount >= 7, "expected SEM043 for 2 @ReprC fields and 5 invalid @Export functions, got " + I64ToString(semCount))
+	t.Assert(all.Contains("@ReprC struct \"BadReprC\" field \"label\" type \"String\" is not FFI-safe"))
+	t.Assert(all.Contains("@ReprC struct \"BadReprC\" field \"data\" type \"List[U8]\" is not FFI-safe"))
+	t.Assert(all.Contains("@Export function \"BadStr\" parameter type \"String\" is not FFI-safe"))
+	t.Assert(all.Contains("@Export function \"BadBytes\" parameter type \"List[U8]\" is not FFI-safe"))
+	t.Assert(all.Contains("@Export function \"BadRet\" return type \"String\" is not FFI-safe"))
+	t.Assert(all.Contains("@Export function \"BadStruct\" parameter type \"NotReprC\" is not FFI-safe"))
+	t.Assert(all.Contains("@Export function \"BadEnum\" parameter type \"FreeMode\" is not FFI-safe"))
+}
+
+@Test
+fun TestSwiftcTypechecksGeneratedNestedAndRenamedArtifacts(t: ^testing.Test) {
+	let src = """
+		@IosExport(name: "RenamedMode")
+		@ReprC
+		enum(I32) Mode {
+			Low = 0
+			High = 1
+		}
+
+		@IosExport(name: "RenamedPoint")
+		@ReprC
+		pub struct Point {
+			pub x: F64
+			pub y: F64
+		}
+
+		@ReprC
+		pub struct AlphaSegment {
+			pub start: Point
+			pub end: Point
+			pub mode: Mode
+		}
+
+		@Export("lin_segment_len")
+		pub fun SegmentLen(s: AlphaSegment) -> F64 { 0.0 }
+
+		@Export("lin_next_mode")
+		pub fun NextMode(m: Mode) -> Mode { m }
+		"""
+	let bundle = GenerateFromSource("src/swiftc_check.lin", src, Options{ moduleName: "SwiftCheckKit" })
+	t.Assert(!bundle.model.HasErrors())
+
+	let tmp = t.TempDir().Replace("\\", "/")
+	let versionLog = tmp + "/swiftc_version.txt"
+	if RunShellCmd("swiftc --version > " + QuoteShellArg(versionLog) + " 2>&1") != 0 {
+		t.Skip("swiftc not available; skipped generated Swift compile verification")
+		return
+	}
+	let dir = tmp + "/swiftc_check"
+	t.Assert(fs.EnsureDir(dir).Ok() != .None)
+	t.Assert(fs.WriteText(dir + "/SwiftCheckKit.h", bundle.header).Ok() != .None)
+	t.Assert(fs.WriteText(dir + "/module.modulemap", bundle.moduleMap).Ok() != .None)
+	t.Assert(fs.WriteText(dir + "/SwiftCheckKit.swift", bundle.swift).Ok() != .None)
+	let logPath = tmp + "/swiftc.log"
+	let cmd = "swiftc -typecheck -I " + QuoteShellArg(dir) + " " + QuoteShellArg(dir + "/SwiftCheckKit.swift") + " > " + QuoteShellArg(logPath) + " 2>&1"
+	let rc = RunShellCmd(cmd)
+	let logTxt = fs.ReadText(logPath).Ok() ?? ""
+	t.Equal(rc, 0, "swiftc -typecheck must accept generated C header/modulemap/Swift wrapper:\n" + logTxt)
+}
+
 @Bench
 fun BenchIosBridgeCodegen(b: ^testing.Bench) {
 	let src = """
@@ -904,8 +1144,8 @@ fun BenchIosBridgeCodegen(b: ^testing.Bench) {
 		@Export("lin_add")
 		pub fun Add(a: I64, b: I64) -> I64 { a + b }
 
-		@Export("lin_greet")
-		pub fun Greet(name: String) -> String ! String { .Ok(name) }
+		@Export("lin_compute")
+		pub fun Compute(x: I64) -> I64 { x }
 		"""
 	let model = ExtractModelFromSource("src/bench.lin", src, Options{ moduleName: "BenchKit" })
 	let opts = Options{ moduleName: "BenchKit" }

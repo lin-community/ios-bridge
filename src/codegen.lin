@@ -173,6 +173,27 @@ fun LookupStruct(structs: List[BridgeStruct], name: String) -> ?BridgeStruct {
 	.None
 }
 
+fun LookupEnum(enums: List[BridgeEnum], name: String) -> ?BridgeEnum {
+	for en in enums {
+		if en.swiftName == name || en.name == name { return .Some(en) }
+	}
+	.None
+}
+
+fun ResolveSwiftStructName(structs: List[BridgeStruct], name: String) -> String {
+	match LookupStruct(structs, name) {
+		.Some(st) => st.swiftName
+		.None => name
+	}
+}
+
+fun ResolveSwiftEnumName(enums: List[BridgeEnum], name: String) -> String {
+	match LookupEnum(enums, name) {
+		.Some(en) => en.swiftName
+		.None => name
+	}
+}
+
 fun IsReprCStructName(structs: List[BridgeStruct], name: String) -> Bool {
 	match LookupStruct(structs, name) {
 		.Some(st) => st.isReprC
@@ -214,7 +235,7 @@ struct IosTypeSpec {
 	swiftField: String
 }
 
-fun LookupIosTypeSpec(bt: BridgeType, structs: List[BridgeStruct]) -> IosTypeSpec {
+fun LookupIosTypeSpec(bt: BridgeType, structs: List[BridgeStruct], enums: List[BridgeEnum]) -> IosTypeSpec {
 	match bt {
 		.Unit => IosTypeSpec{ cScalar: "void"; swiftParam: "Void"; swiftField: "Void" }
 		.Bool => IosTypeSpec{ cScalar: "bool"; swiftParam: "Bool"; swiftField: "Bool" }
@@ -253,10 +274,14 @@ fun LookupIosTypeSpec(bt: BridgeType, structs: List[BridgeStruct]) -> IosTypeSpe
 				swiftField: "UnsafeMutableRawPointer?"
 			}
 		}
-		.Enum(name) => IosTypeSpec{ cScalar: name; swiftParam: name; swiftField: name }
+		.Enum(name) => {
+			let swName = ResolveSwiftEnumName(enums, name)
+			IosTypeSpec{ cScalar: swName; swiftParam: swName; swiftField: swName }
+		}
 		.Struct(name) => {
-			let swParam = if IsReprCStructName(structs, name) { name } else { "Data" }
-			IosTypeSpec{ cScalar: name; swiftParam: swParam; swiftField: name }
+			let swName = ResolveSwiftStructName(structs, name)
+			let swParam = if IsReprCStructName(structs, name) { swName } else { "Data" }
+			IosTypeSpec{ cScalar: swName; swiftParam: swParam; swiftField: swName }
 		}
 		.Unsupported(_) => IosTypeSpec{ cScalar: "void *_Nullable"; swiftParam: "Any"; swiftField: "Any" }
 	}
@@ -275,29 +300,27 @@ fun JoinStrings(items: List[String], sep: String) -> String {
 	sb.Build()
 }
 
-fun CTypeForScalar(bt: BridgeType) -> String {
-	let empty: List[BridgeStruct] = []
-	LookupIosTypeSpec(bt, empty).cScalar
+fun CTypeForScalar(bt: BridgeType, structs: List[BridgeStruct], enums: List[BridgeEnum]) -> String {
+	LookupIosTypeSpec(bt, structs, enums).cScalar
 }
 
-fun SwiftTypeForBridgeType(bt: BridgeType, structs: List[BridgeStruct]) -> String {
-	LookupIosTypeSpec(bt, structs).swiftParam
+fun SwiftTypeForBridgeType(bt: BridgeType, structs: List[BridgeStruct], enums: List[BridgeEnum]) -> String {
+	LookupIosTypeSpec(bt, structs, enums).swiftParam
 }
 
-fun SwiftFieldTypeForBridgeType(bt: BridgeType) -> String {
-	let empty: List[BridgeStruct] = []
-	LookupIosTypeSpec(bt, empty).swiftField
+fun SwiftFieldTypeForBridgeType(bt: BridgeType, structs: List[BridgeStruct], enums: List[BridgeEnum]) -> String {
+	LookupIosTypeSpec(bt, structs, enums).swiftField
 }
 
 // --- C Umbrella Header Generator (<Module>.h) ---
 
-fun RenderHeaderFuncProto(fn: BridgeFunc, structs: List[BridgeStruct]) -> String {
+fun RenderHeaderFuncProto(fn: BridgeFunc, structs: List[BridgeStruct], enums: List[BridgeEnum]) -> String {
 	let sb = StringBuilder.New()
 	let retC = match fn.retType {
 		.String => "const char *_Nullable"
 		.Bytes => "const uint8_t *_Nullable"
-		.Struct(name) => if IsReprCStructName(structs, name) { name } else { "const uint8_t *_Nullable" }
-		_ => CTypeForScalar(fn.retType)
+		.Struct(name) => if IsReprCStructName(structs, name) { ResolveSwiftStructName(structs, name) } else { "const uint8_t *_Nullable" }
+		_ => CTypeForScalar(fn.retType, structs, enums)
 	}
 	sb.Append(retC + " " + fn.cSymbol + "(")
 	var first = true
@@ -311,12 +334,12 @@ fun RenderHeaderFuncProto(fn: BridgeFunc, structs: List[BridgeStruct]) -> String
 			.Bytes => sb.Append("const uint8_t *_Nullable " + p.name + "_ptr, int64_t " + p.name + "_len")
 			.Struct(name) => {
 				if IsReprCStructName(structs, name) {
-					sb.Append("const " + name + " *_Nonnull " + p.name)
+					sb.Append("const " + ResolveSwiftStructName(structs, name) + " *_Nonnull " + p.name)
 				} else {
 					sb.Append("const uint8_t *_Nullable " + p.name + "_ptr, int64_t " + p.name + "_len")
 				}
 			}
-			_ => sb.Append(CTypeForScalar(p.typ) + " " + p.name)
+			_ => sb.Append(CTypeForScalar(p.typ, structs, enums) + " " + p.name)
 		}
 	}
 	let retNeedsOutLen = match fn.retType {
@@ -343,6 +366,64 @@ fun RenderHeaderFuncProto(fn: BridgeFunc, structs: List[BridgeStruct]) -> String
 	}
 	sb.Append(");")
 	sb.Build()
+}
+
+fun StructDependsOn(st: BridgeStruct, dep: BridgeStruct) -> Bool {
+	for fld in st.fields {
+		match fld.typ {
+			.Struct(name) => {
+				if name == dep.swiftName || name == dep.name { return true }
+			}
+			_ => {}
+		}
+	}
+	false
+}
+
+fun OrderReprCStructsForCHeader(sorted: List[BridgeStruct]) -> List[BridgeStruct] {
+	var remaining: List[BridgeStruct] = []
+	for st in sorted {
+		if st.isReprC {
+			remaining.Push(st)
+		}
+	}
+	let out: List[BridgeStruct] = []
+	for remaining.Len() > 0 {
+		var picked = -1
+		var i = 0
+		for i < remaining.Len() {
+			var hasPendingDep = false
+			var j = 0
+			for j < remaining.Len() {
+				if j != i && StructDependsOn(remaining[i], remaining[j]) {
+					hasPendingDep = true
+				}
+				j += 1
+			}
+			if !hasPendingDep {
+				picked = i
+				break
+			}
+			i += 1
+		}
+		if picked < 0 {
+			for st in remaining {
+				out.Push(st)
+			}
+			break
+		}
+		out.Push(remaining[picked])
+		let next: List[BridgeStruct] = []
+		var k = 0
+		for k < remaining.Len() {
+			if k != picked {
+				next.Push(remaining[k])
+			}
+			k += 1
+		}
+		remaining = next
+	}
+	out
 }
 
 /// Generates a Clang/Swift-compatible C umbrella header (`<Module>.h`) with nullability annotations.
@@ -380,11 +461,11 @@ pub fun GenerateHeader(model: BridgeModel, opts: Options) -> String {
 		sb.Append("};\n\n")
 	}
 
-	for st in structs {
-		if !st.isReprC { continue }
+	let headerStructs = OrderReprCStructsForCHeader(structs)
+	for st in headerStructs {
 		sb.Append("typedef struct {\n")
 		for fld in st.fields {
-			sb.Append("    " + CTypeForScalar(fld.typ) + " " + fld.name + ";\n")
+			sb.Append("    " + CTypeForScalar(fld.typ, structs, enums) + " " + fld.name + ";\n")
 		}
 		sb.Append("} " + st.swiftName + ";\n\n")
 	}
@@ -392,7 +473,7 @@ pub fun GenerateHeader(model: BridgeModel, opts: Options) -> String {
 	if funcs.Len() > 0 {
 		sb.Append("/* Lin C-ABI @Export symbols */\n")
 		for fn in funcs {
-			sb.Append(RenderHeaderFuncProto(fn, structs) + "\n")
+			sb.Append(RenderHeaderFuncProto(fn, structs, enums) + "\n")
 		}
 		sb.Append("\n")
 	}
@@ -444,7 +525,7 @@ fun StructHasRawPtrField(st: BridgeStruct) -> Bool {
 	false
 }
 
-fun RenderSwiftStruct(st: BridgeStruct, opts: Options) -> String {
+fun RenderSwiftStruct(st: BridgeStruct, opts: Options, structs: List[BridgeStruct], enums: List[BridgeEnum]) -> String {
 	let sb = StringBuilder.New()
 	let ffiMod = opts.EffectiveFfiModuleName()
 	AppendSwiftDoc(sb, "", st.doc)
@@ -453,7 +534,7 @@ fun RenderSwiftStruct(st: BridgeStruct, opts: Options) -> String {
 	sb.Append("public struct " + st.swiftName + ": " + sendable + "Equatable" + codable + " {\n")
 	for fld in st.fields {
 		let declKw = if fld.isLet { "public let " } else { "public var " }
-		sb.Append("    " + declKw + EscapeSwiftIdent(fld.swiftName) + ": " + SwiftFieldTypeForBridgeType(fld.typ) + "\n")
+		sb.Append("    " + declKw + EscapeSwiftIdent(fld.swiftName) + ": " + SwiftFieldTypeForBridgeType(fld.typ, structs, enums) + "\n")
 	}
 	sb.Append("\n    public init(")
 	var fi = 0
@@ -461,7 +542,7 @@ fun RenderSwiftStruct(st: BridgeStruct, opts: Options) -> String {
 		if fi > 0 {
 			sb.Append(", ")
 		}
-		sb.Append(EscapeSwiftIdent(fld.swiftName) + ": " + SwiftFieldTypeForBridgeType(fld.typ))
+		sb.Append(EscapeSwiftIdent(fld.swiftName) + ": " + SwiftFieldTypeForBridgeType(fld.typ, structs, enums))
 		fi += 1
 	}
 	sb.Append(") {\n")
@@ -494,8 +575,14 @@ fun RenderSwiftStruct(st: BridgeStruct, opts: Options) -> String {
 		for fld in st.fields {
 			let fIdent = EscapeSwiftIdent(fld.swiftName)
 			match fld.typ {
-				.Enum(eName) => sb.Append("        self." + fIdent + " = " + eName + "(rawValue: cValue." + fld.name + ") ?? " + eName + ".allCases[0]\n")
-				.Struct(sName) => sb.Append("        self." + fIdent + " = " + sName + "(cValue: cValue." + fld.name + ")\n")
+				.Enum(eName) => {
+					let swEnum = ResolveSwiftEnumName(enums, eName)
+					sb.Append("        self." + fIdent + " = " + swEnum + "(rawValue: cValue." + fld.name + ") ?? " + swEnum + ".allCases[0]\n")
+				}
+				.Struct(sName) => {
+					let swStruct = ResolveSwiftStructName(structs, sName)
+					sb.Append("        self." + fIdent + " = " + swStruct + "(cValue: cValue." + fld.name + ")\n")
+				}
 				_ => sb.Append("        self." + fIdent + " = cValue." + fld.name + "\n")
 			}
 		}
@@ -513,7 +600,7 @@ fun FuncNeedsThrows(fn: BridgeFunc) -> Bool {
 	}
 }
 
-fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent: I64, callArgs: List[String], opts: Options, structs: List[BridgeStruct]) {
+fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent: I64, callArgs: List[String], opts: Options, structs: List[BridgeStruct], enums: List[BridgeEnum]) {
 	let ind = IndentStr(indent)
 	let modName = opts.EffectiveModuleName()
 	let ffiMod = opts.EffectiveFfiModuleName()
@@ -534,7 +621,7 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 				}
 				nextArgs.Push(p.name + "Buf.baseAddress!")
 				nextArgs.Push(p.name + "Len")
-				RenderSwiftCallBody(sb, fn, paramIdx + 1, indent + 1, nextArgs, opts, structs)
+				RenderSwiftCallBody(sb, fn, paramIdx + 1, indent + 1, nextArgs, opts, structs, enums)
 				sb.Append(ind + "}\n")
 				return
 			}
@@ -547,7 +634,7 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 				}
 				nextArgs.Push(p.name + "Ptr")
 				nextArgs.Push("Int64(" + pSwift + ".count)")
-				RenderSwiftCallBody(sb, fn, paramIdx + 1, indent + 1, nextArgs, opts, structs)
+				RenderSwiftCallBody(sb, fn, paramIdx + 1, indent + 1, nextArgs, opts, structs, enums)
 				sb.Append(ind + "}\n")
 				return
 			}
@@ -560,7 +647,7 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 						nextArgs.Push(a)
 					}
 					nextArgs.Push(p.name + "Ptr")
-					RenderSwiftCallBody(sb, fn, paramIdx + 1, indent + 1, nextArgs, opts, structs)
+					RenderSwiftCallBody(sb, fn, paramIdx + 1, indent + 1, nextArgs, opts, structs, enums)
 					sb.Append(ind + "}\n")
 					return
 				} else {
@@ -572,7 +659,7 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 					}
 					nextArgs.Push(p.name + "Ptr")
 					nextArgs.Push("Int64(" + pSwift + ".count)")
-					RenderSwiftCallBody(sb, fn, paramIdx + 1, indent + 1, nextArgs, opts, structs)
+					RenderSwiftCallBody(sb, fn, paramIdx + 1, indent + 1, nextArgs, opts, structs, enums)
 					sb.Append(ind + "}\n")
 					return
 				}
@@ -583,7 +670,7 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 					nextArgs.Push(a)
 				}
 				nextArgs.Push(pSwift + ".rawValue")
-				RenderSwiftCallBody(sb, fn, paramIdx + 1, indent, nextArgs, opts, structs)
+				RenderSwiftCallBody(sb, fn, paramIdx + 1, indent, nextArgs, opts, structs, enums)
 				return
 			}
 			_ => {
@@ -592,7 +679,7 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 					nextArgs.Push(a)
 				}
 				nextArgs.Push(pSwift)
-				RenderSwiftCallBody(sb, fn, paramIdx + 1, indent, nextArgs, opts, structs)
+				RenderSwiftCallBody(sb, fn, paramIdx + 1, indent, nextArgs, opts, structs, enums)
 				return
 			}
 		}
@@ -657,13 +744,14 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 		}
 		.Struct(sName) => {
 			if IsReprCStructName(structs, sName) {
+				let swStruct = ResolveSwiftStructName(structs, sName)
 				sb.Append(ind + "let raw = " + cCall + "\n")
 				if fn.isThrowing {
 					sb.Append(ind + "if let errPtr = errPtr {\n")
 					sb.Append(ind + "    throw " + errType + ".ffiError(String(cString: errPtr))\n")
 					sb.Append(ind + "}\n")
 				}
-				sb.Append(ind + "return " + sName + "(cValue: raw)\n")
+				sb.Append(ind + "return " + swStruct + "(cValue: raw)\n")
 			} else {
 				sb.Append(ind + "let raw = " + cCall + "\n")
 				if fn.isThrowing {
@@ -676,14 +764,15 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 			}
 		}
 		.Enum(eName) => {
+			let swEnum = ResolveSwiftEnumName(enums, eName)
 			sb.Append(ind + "let raw = " + cCall + "\n")
 			if fn.isThrowing {
 				sb.Append(ind + "if let errPtr = errPtr {\n")
 				sb.Append(ind + "    throw " + errType + ".ffiError(String(cString: errPtr))\n")
 				sb.Append(ind + "}\n")
 			}
-			sb.Append(ind + "guard let result = " + eName + "(rawValue: raw) else {\n")
-			sb.Append(ind + "    throw " + errType + ".invalidEnumValue(\"" + EscapeStringLiteral(eName) + "\", Int64(raw))\n")
+			sb.Append(ind + "guard let result = " + swEnum + "(rawValue: raw) else {\n")
+			sb.Append(ind + "    throw " + errType + ".invalidEnumValue(\"" + EscapeStringLiteral(swEnum) + "\", Int64(raw))\n")
 			sb.Append(ind + "}\n")
 			sb.Append(ind + "return result\n")
 		}
@@ -729,7 +818,7 @@ pub fun GenerateSwift(model: BridgeModel, opts: Options) -> String {
 	}
 
 	for st in structs {
-		sb.Append(RenderSwiftStruct(st, opts))
+		sb.Append(RenderSwiftStruct(st, opts, structs, enums))
 		sb.Append("\n")
 	}
 
@@ -743,7 +832,7 @@ pub fun GenerateSwift(model: BridgeModel, opts: Options) -> String {
 			if pi > 0 {
 				sb.Append(", ")
 			}
-			sb.Append(EscapeSwiftIdent(p.swiftName) + ": " + SwiftTypeForBridgeType(p.typ, structs))
+			sb.Append(EscapeSwiftIdent(p.swiftName) + ": " + SwiftTypeForBridgeType(p.typ, structs, enums))
 			pi += 1
 		}
 		sb.Append(")")
@@ -752,10 +841,10 @@ pub fun GenerateSwift(model: BridgeModel, opts: Options) -> String {
 		}
 		match fn.retType {
 			.Unit => sb.Append(" {\n")
-			_ => sb.Append(" -> " + SwiftTypeForBridgeType(fn.retType, structs) + " {\n")
+			_ => sb.Append(" -> " + SwiftTypeForBridgeType(fn.retType, structs, enums) + " {\n")
 		}
 		let emptyArgs: List[String] = []
-		RenderSwiftCallBody(sb, fn, 0, 2, emptyArgs, opts, structs)
+		RenderSwiftCallBody(sb, fn, 0, 2, emptyArgs, opts, structs, enums)
 		sb.Append("    }\n")
 	}
 	sb.Append("}\n")

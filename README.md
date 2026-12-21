@@ -9,16 +9,19 @@ Pure-Lin, zero-dependency `std.gen` iOS C umbrella header (`<Module>.h`), Clang 
 - **100% Pure Lin (`[pure]`)**: Zero external dependencies and zero FFI/native imports in library source code.
 - **Typed `BridgeModel` Extraction**:
   - Reads Lin `@Export` functions, `@ReprC` structs/enums, `@Serialize` structs, and optional `@IosExport` / `@IosSkip` annotations from `std.gen.Snapshot`, semantic JSON snapshots, or direct Lin source.
-  - Maps `I8..I64`, `U8..U64`, `ISize`/`USize`, `F32`/`F64`, `Bool`, `String`, `List[U8]` (`Data`), `Unit`, raw pointers, `@ReprC` structs/enums, `@Serialize` structs, and `T ! E` / `Result[T, E]` throwing functions.
+  - Maps `I8..I64`, `U8..U64`, `ISize`/`USize`, `F32`/`F64`, `Bool`, `Unit`, raw pointers, `@ReprC` structs/enums (including nested `@ReprC` structs and `@IosExport(name:)` renames), `@Serialize` structs, and `T ! E` / `Result[T, E]` throwing functions. Swift model fields on `@Serialize` / non-`@ReprC` structs also support `String` and `List[U8]` (`Data`).
+  - Enforces Lin `SEM043` FFI-safe type rules during model validation: `String`, `List[U8]`, and non-`@ReprC` structs/enums in `@Export` function signatures or `@ReprC` struct fields produce source-mapped diagnostics and block output emission.
 - **C Umbrella Header (`<Module>.h`) & Clang `module.modulemap`**:
   - Emits `#include <stdint.h>`, `<stdbool.h>`, `<stddef.h>`, `extern "C"` guards, portable `_Nonnull` / `_Nullable` nullability annotations, `@ReprC` C structs/enums, and C ABI prototypes.
   - Emits Clang `module <Module>FFI { header "<Module>.h" export * }`.
 - **Idiomatic Swift Wrapper (`<Module>.swift`)**:
   - `import Foundation` and `import <Module>FFI`.
   - Swift `Sendable` + `Equatable` structs (`Codable` for `@Serialize`, `toC()` / `init(cValue:)` for `@ReprC`), `CaseIterable` integer-backed enums, backtick keyword escaping (`` `default` ``, `` `class` ``, `` `in` ``, etc.).
-  - Safe `String` UTF-8 bridging (`utf8CString.withUnsafeBufferPointer` / `String(cString:)`), `Data` bridging (`withUnsafeBytes` / `Data(bytes:count:)`), and typed `<Module>Error` throwing wrappers (`throws`).
+  - Typed `<Module>Error` throwing wrappers (`throws`), `@ReprC` `toC()` / `init(cValue:)` bridging (including nested structs), and deterministic C typedef ordering for nested dependencies.
 - **SwiftPM & XCFramework Starter Template (`templates/ios/`)**:
   - `Package.swift` (`.binaryTarget` `.xcframework` + Swift wrapper target) and `build-xcframework.sh` (cross-compiling `aarch64-ios` + `aarch64-iossim` via `lin build --static` and packaging with `xcodebuild -create-xcframework`).
+
+> **FFI-safe signatures**: Lin `@Export` functions and `@ReprC` struct fields must use FFI-safe types (primitives, raw pointers, `@ReprC` structs/enums). `String` and `List[U8]` are rejected with `SEM043` diagnostics instead of emitting uncompilable C/Swift wrappers; model their data with `@ReprC` byte pointers or a `@Serialize` Swift-only struct.
 
 ## Installation
 
