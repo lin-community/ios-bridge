@@ -27,7 +27,7 @@ Pure-Lin, zero-dependency `std.gen` iOS C umbrella header (`<Module>.h`), Clang 
 
 ```toml
 [dependencies]
-"lin-community/ios-bridge" = "0.1.0"
+"lin-community/ios-bridge" = "0.1.4"
 ```
 
 ```bash
@@ -45,7 +45,7 @@ version = "0.1.0"
 entry = "src"
 
 [dependencies]
-"lin-community/ios-bridge" = "0.1.0"
+"lin-community/ios-bridge" = "0.1.4"
 
 [[generators]]
 name = "ios_swift"
