@@ -126,7 +126,7 @@ def BridgeModel {
 
 	pub fun HasErrors(self) -> Bool {
 		for d in self.diagnostics {
-			if d.severity == "error" { return true }
+			if d.severity == .Error { return true }
 		}
 		false
 	}
@@ -523,7 +523,7 @@ fun ShouldExportFunc(fn: gen.FuncInfo, opts: Options) -> Bool {
 
 fun ResolveCSymbol(fn: gen.FuncInfo) -> String {
 	if let .Some(expAttr) = AttrsGet(fn.attrs, "Export") {
-		let sym = expAttr.Arg("symbol", 0).Trim()
+		let sym = (expAttr.Arg("symbol", 0) ?? "").Trim()
 		if sym.Len() > 0 { return sym }
 	}
 	if fn.owner.Len() > 0 { return fn.owner + "_" + fn.name }
@@ -532,7 +532,7 @@ fun ResolveCSymbol(fn: gen.FuncInfo) -> String {
 
 fun ResolveSwiftFuncName(fn: gen.FuncInfo) -> String {
 	if let .Some(a) = AttrsGet(fn.attrs, "IosExport") {
-		let custom = a.Arg("name", 0).Trim()
+		let custom = (a.Arg("name", 0) ?? "").Trim()
 		if custom.Len() > 0 { return custom }
 	}
 	ToCamelCase(fn.name)
@@ -540,7 +540,7 @@ fun ResolveSwiftFuncName(fn: gen.FuncInfo) -> String {
 
 fun ResolveSwiftTypeName(origName: String, attrs: List[gen.AttrInfo]) -> String {
 	if let .Some(a) = AttrsGet(attrs, "IosExport") {
-		let custom = a.Arg("name", 0).Trim()
+		let custom = (a.Arg("name", 0) ?? "").Trim()
 		if custom.Len() > 0 { return custom }
 	}
 	origName
@@ -548,14 +548,14 @@ fun ResolveSwiftTypeName(origName: String, attrs: List[gen.AttrInfo]) -> String 
 
 fun ExtractDoc(attrs: List[gen.AttrInfo]) -> String {
 	if let .Some(a) = AttrsGet(attrs, "IosExport") {
-		return a.Arg("doc", 1).Trim()
+		return (a.Arg("doc", 1) ?? "").Trim()
 	}
 	""
 }
 
 fun ExtractThrowingAttr(attrs: List[gen.AttrInfo]) -> Bool {
 	if let .Some(a) = AttrsGet(attrs, "IosExport") {
-		let v = AsciiLower(a.Arg("throwing", 2).Trim())
+		let v = AsciiLower((a.Arg("throwing", 2) ?? "").Trim())
 		return v == "true" || v == "1"
 	}
 	false
@@ -597,7 +597,7 @@ fun IsFfiSafeBridgeType(bt: BridgeType, structs: List[BridgeStruct], enums: List
 pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 	if !IsValidCSymbol(opts.EffectiveModuleName()) {
 		model.diagnostics.Push(gen.GenDiagnostic{
-			severity: "error"
+			severity: .Error
 			file: "lin.toml"
 			line: 1
 			message: "invalid iOS moduleName \"" + opts.moduleName + "\""
@@ -605,7 +605,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 	}
 	if !IsValidCSymbol(opts.EffectiveFfiModuleName()) {
 		model.diagnostics.Push(gen.GenDiagnostic{
-			severity: "error"
+			severity: .Error
 			file: "lin.toml"
 			line: 1
 			message: "invalid iOS ffiModuleName \"" + opts.EffectiveFfiModuleName() + "\""
@@ -616,7 +616,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 	for en in model.enums {
 		if seenTypes.Has(en.swiftName) {
 			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: en.file
 				line: en.line
 				message: "duplicate exported iOS enum name \"" + en.swiftName + "\""
@@ -627,7 +627,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 	for st in model.structs {
 		if seenTypes.Has(st.swiftName) {
 			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: st.file
 				line: st.line
 				message: "duplicate exported iOS struct name \"" + st.swiftName + "\""
@@ -638,7 +638,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 			match fld.typ {
 				.Unsupported(raw) => {
 					model.diagnostics.Push(gen.GenDiagnostic{
-						severity: "error"
+						severity: .Error
 						file: st.file
 						line: if fld.line > 0 { fld.line } else { st.line }
 						message: "unsupported iOS bridge field type \"" + raw + "\" in struct \"" + st.name + "." + fld.name + "\""
@@ -647,7 +647,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 				_ => {
 					if st.isReprC && !IsFfiSafeBridgeType(fld.typ, model.structs, model.enums) {
 						model.diagnostics.Push(gen.GenDiagnostic{
-							severity: "error"
+							severity: .Error
 							file: st.file
 							line: if fld.line > 0 { fld.line } else { st.line }
 							message: "SEM043: @ReprC struct \"" + st.name + "\" field \"" + fld.name + "\" type \"" + fld.rawType + "\" is not FFI-safe"
@@ -663,7 +663,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 	for fn in model.functions {
 		if !IsPureAscii(fn.cSymbol) || !IsValidCSymbol(fn.cSymbol) {
 			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: fn.file
 				line: fn.line
 				message: "invalid C export symbol \"" + fn.cSymbol + "\" on function \"" + fn.linName + "\""
@@ -671,7 +671,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 		}
 		if seenCSyms.Has(fn.cSymbol) {
 			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: fn.file
 				line: fn.line
 				message: "duplicate exported C symbol \"" + fn.cSymbol + "\""
@@ -681,7 +681,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 
 		if seenSwiftMethods.Has(fn.swiftName) {
 			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: fn.file
 				line: fn.line
 				message: "duplicate exported Swift function name \"" + fn.swiftName + "\""
@@ -693,7 +693,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 			match p.typ {
 				.Unsupported(raw) => {
 					model.diagnostics.Push(gen.GenDiagnostic{
-						severity: "error"
+						severity: .Error
 						file: fn.file
 						line: fn.line
 						message: "unsupported iOS bridge parameter type \"" + raw + "\" for parameter \"" + p.name + "\" in \"" + fn.linName + "\""
@@ -701,7 +701,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 				}
 				.Unit => {
 					model.diagnostics.Push(gen.GenDiagnostic{
-						severity: "error"
+						severity: .Error
 						file: fn.file
 						line: fn.line
 						message: "Unit parameter \"" + p.name + "\" is not supported in iOS C ABI function \"" + fn.linName + "\""
@@ -710,7 +710,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 				_ => {
 					if !IsFfiSafeBridgeType(p.typ, model.structs, model.enums) {
 						model.diagnostics.Push(gen.GenDiagnostic{
-							severity: "error"
+							severity: .Error
 							file: fn.file
 							line: fn.line
 							message: "SEM043: @Export function \"" + fn.linName + "\" parameter type \"" + p.rawType + "\" is not FFI-safe"
@@ -722,7 +722,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 		match fn.retType {
 			.Unsupported(raw) => {
 				model.diagnostics.Push(gen.GenDiagnostic{
-					severity: "error"
+					severity: .Error
 					file: fn.file
 					line: fn.line
 					message: "unsupported iOS bridge return type \"" + raw + "\" in \"" + fn.linName + "\""
@@ -731,7 +731,7 @@ pub fun ValidateModel(var model: BridgeModel, opts: Options) {
 			_ => {
 				if !IsFfiSafeBridgeType(fn.retType, model.structs, model.enums) {
 					model.diagnostics.Push(gen.GenDiagnostic{
-						severity: "error"
+						severity: .Error
 						file: fn.file
 						line: fn.line
 						message: "SEM043: @Export function \"" + fn.linName + "\" return type \"" + fn.rawRetType + "\" is not FFI-safe"
@@ -766,7 +766,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> BridgeModel {
 		if !ShouldExportEnum(en, opts) { continue }
 		if en.typeParams.Len() > 0 {
 			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: en.file
 				line: en.line
 				message: "generic enum \"" + en.name + "\" cannot be exported across iOS C ABI"
@@ -785,7 +785,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> BridgeModel {
 		}
 		if hasPayload {
 			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: en.file
 				line: en.line
 				message: "algebraic enum \"" + en.name + "\" with variant payloads is not supported across iOS C ABI"
@@ -808,7 +808,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> BridgeModel {
 		if !ShouldExportStruct(st, opts) { continue }
 		if st.typeParams.Len() > 0 {
 			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: st.file
 				line: st.line
 				message: "generic struct \"" + st.name + "\" cannot be exported across iOS C ABI"
@@ -844,7 +844,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> BridgeModel {
 		if !ShouldExportFunc(fn, opts) { continue }
 		if fn.typeParams.Len() > 0 {
 			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: fn.file
 				line: fn.line
 				message: "generic function \"" + fn.name + "\" cannot be exported across iOS C ABI"
@@ -856,7 +856,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> BridgeModel {
 		for p in fn.params {
 			if p.isVariadic {
 				model.diagnostics.Push(gen.GenDiagnostic{
-					severity: "error"
+					severity: .Error
 					file: fn.file
 					line: fn.line
 					message: "variadic parameter \"" + p.name + "\" is not supported in iOS C ABI function \"" + fn.name + "\""
@@ -898,7 +898,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> BridgeModel {
 pub fun ExtractModelFromJson(snapshotJson: String, opts: Options) -> Result[BridgeModel, String] {
 	match gen.ParseSnapshot(snapshotJson) {
 		.Ok(snap) => .Ok(ExtractModel(snap, opts))
-		.Err(e) => .Err(e)
+		.Err(e) => .Err(e.ToString())
 	}
 }
 
@@ -1096,9 +1096,9 @@ pub fun ExtractModelFromSource(fileName: String, src: String, opts: Options) -> 
 						continue
 					}
 					var decl = fl
-					var fVis = "private"
+					var fVis = gen.Visibility.Private
 					if decl.StartsWith("pub ") {
-						fVis = "pub"
+						fVis = gen.Visibility.Pub
 						decl = decl.Slice(4, decl.Len()).Trim()
 					}
 					var fIsLet = false
@@ -1133,7 +1133,7 @@ pub fun ExtractModelFromSource(fileName: String, src: String, opts: Options) -> 
 				modAlias: ""
 				file: fileName
 				line: lineNum
-				vis: if isPub { "pub" } else { "private" }
+				vis: if isPub { gen.Visibility.Pub } else { gen.Visibility.Private }
 				attrs: pendingAttrs
 				typeParams: []
 				fields: fields
@@ -1182,7 +1182,7 @@ pub fun ExtractModelFromSource(fileName: String, src: String, opts: Options) -> 
 				modAlias: ""
 				file: fileName
 				line: lineNum
-				vis: if isPub { "pub" } else { "private" }
+				vis: if isPub { gen.Visibility.Pub } else { gen.Visibility.Private }
 				attrs: pendingAttrs
 				typeParams: []
 				baseType: baseType
@@ -1253,7 +1253,7 @@ pub fun ExtractModelFromSource(fileName: String, src: String, opts: Options) -> 
 					modAlias: ""
 					file: fileName
 					line: lineNum
-					vis: if isPub { "pub" } else { "private" }
+					vis: if isPub { gen.Visibility.Pub } else { gen.Visibility.Private }
 					attrs: pendingAttrs
 					typeParams: []
 					params: params

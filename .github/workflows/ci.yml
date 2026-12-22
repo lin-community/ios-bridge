@@ -39,5 +39,19 @@ jobs:
       - name: Type check
         run: lin check --deny-warnings
 
+      - name: Cross-compile iOS static archive (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          lin build . --target aarch64-ios --static -o .lin/ci-ios/libios_bridge.a
+          test -s .lin/ci-ios/libios_bridge.a
+
+      - name: Cross-compile iOS static archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          lin build . --target aarch64-ios --static -o .lin/ci-ios/libios_bridge.a
+          if (-not (Test-Path .lin/ci-ios/libios_bridge.a)) { throw "missing iOS static archive" }
+
       - name: Run tests
         run: lin test --no-cache

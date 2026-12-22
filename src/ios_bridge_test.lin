@@ -3,6 +3,7 @@
 import std.fs
 import std.gen
 import std.os
+import std.process
 import std.strings
 import std.testing
 
@@ -52,27 +53,24 @@ fun ReadU32LE(b: String, off: I64) -> I64 {
 	b.ByteAt(off) as I64 | b.ByteAt(off + 1) as I64 << 8 | b.ByteAt(off + 2) as I64 << 16 | b.ByteAt(off + 3) as I64 << 24
 }
 
-fun QuoteShellArg(s: String) -> String {
-	if os.HostOS() == "windows" {
-		let norm = s.Replace("/", "\\")
-		if norm.Contains(" ") { return "\"" + norm + "\"" }
-		return norm
+fun RunProcess(program: String, args: List[String]) -> process.Output {
+	var cmd = process.Command.New(program)
+	cmd.Args(args.AsSlice())
+	match cmd.Output() {
+		.Ok(out) => out
+		.Err(e) => process.Output{ status: 127; stdout: ""; stderr: e.ToString() }
 	}
-	"'" + s + "'"
-}
-
-fun RunShellCmd(cmd: String) -> I64 {
-	if os.HostOS() == "windows" { return os.RunCmd("\"" + cmd + "\"") }
-	os.RunCmd(cmd)
 }
 
 fun FindLocalLinBinary() -> String {
-	let isWin = os.HostOS() == "windows"
+	let isWin = os.HostOs() == "windows"
 	let binName = if isWin { "lin.exe" } else { "lin" }
 	let envBin = os.Env("LIN_BIN").Trim()
 	if envBin.Len() > 0 && fs.Exists(envBin) { return envBin }
 	let linHome = os.Env("LIN_HOME").Trim()
 	if linHome.Len() > 0 {
+		let toolchainBin = linHome + "/bin/" + binName
+		if fs.Exists(toolchainBin) { return toolchainBin }
 		let p = linHome + "/.lin/bin/" + binName
 		if fs.Exists(p) { return p }
 	}
@@ -159,7 +157,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/math.lin"
 		line: 4
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("ReprC", []), MakeAttr("IosExport", [MakeNamedArg("doc", "2D coordinate.")])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -167,7 +165,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			line: 5
 			typ: "F64"
 			resolvedType: "F64"
-			vis: "pub"
+			vis: .Pub
 			isLet: true
 			attrs: []
 		}, gen.FieldInfo{
@@ -175,7 +173,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			line: 6
 			typ: "F64"
 			resolvedType: "F64"
-			vis: "pub"
+			vis: .Pub
 			isLet: true
 			attrs: []
 		}]
@@ -186,7 +184,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/model.lin"
 		line: 12
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Serialize", [])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -194,7 +192,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			line: 13
 			typ: "I64"
 			resolvedType: "I64"
-			vis: "pub"
+			vis: .Pub
 			isLet: true
 			attrs: []
 		}, gen.FieldInfo{
@@ -202,7 +200,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			line: 14
 			typ: "Bool"
 			resolvedType: "Bool"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
@@ -210,7 +208,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			line: 15
 			typ: "String"
 			resolvedType: "String"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
@@ -218,7 +216,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			line: 16
 			typ: "List[U8]"
 			resolvedType: "List[U8]"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}]
@@ -229,7 +227,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/render.lin"
 		line: 22
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("ReprC", [])]
 		typeParams: []
 		baseType: "I32"
@@ -243,7 +241,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/math.lin"
 		line: 30
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_add_i64")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -272,7 +270,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/text.lin"
 		line: 40
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_greet")]), MakeAttr("IosExport", [MakeNamedArg("doc", "Computes a score."), MakeNamedArg("throwing", "true")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -294,7 +292,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/math.lin"
 		line: 60
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_scale_vec")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -323,7 +321,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/math.lin"
 		line: 70
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_secret")]), MakeAttr("IosSkip", [])]
 		typeParams: []
 		params: []
@@ -434,7 +432,7 @@ fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 10
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_bad_map")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -455,7 +453,7 @@ fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 20
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_gen")])]
 		typeParams: ["T"]
 		params: []
@@ -469,7 +467,7 @@ fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 30
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("dup_sym")])]
 		typeParams: []
 		params: []
@@ -483,7 +481,7 @@ fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 40
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("dup_sym")])]
 		typeParams: []
 		params: []
@@ -539,7 +537,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 	let outDir = tmp + "/ios_gen_out"
 	let diagPath = tmp + "/diag.txt"
 	let inp = gen.GenInput{
-		phase: "sem"
+		phase: .Sem
 		projectDir: "."
 		outputDir: outDir
 		inputs: []
@@ -562,7 +560,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 
 	// Empty snapshot fails with diagnostic
 	let badInp = gen.GenInput{
-		phase: "sem"
+		phase: .Sem
 		projectDir: "."
 		outputDir: outDir
 		inputs: []
@@ -577,7 +575,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 	let errOutDir = tmp + "/ios_err_out"
 	let errDiagPath = tmp + "/ios_err_diag.txt"
 	let errModelInp = gen.GenInput{
-		phase: "sem"
+		phase: .Sem
 		projectDir: "."
 		outputDir: errOutDir
 		inputs: []
@@ -595,7 +593,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 	t.Assert(fs.WriteText(fileBlockingDir, "blocker").Ok() != .None)
 	let writeFailDiag = tmp + "/ios_write_fail_diag.txt"
 	let writeFailInp = gen.GenInput{
-		phase: "sem"
+		phase: .Sem
 		projectDir: "."
 		outputDir: fileBlockingDir
 		inputs: []
@@ -675,8 +673,8 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 	t.Assert(fs.WriteText(appDir + "/src/lib.lin", libSrc).Ok() != .None)
 
 	// 1. Run `lin check` to execute `[[generators]]` (`phase = "sem"`) via `std.gen`
-	let checkCmd = QuoteShellArg(linBin) + " check " + QuoteShellArg(appDir)
-	t.Equal(RunShellCmd(checkCmd), 0, "std.gen phase=sem ios-bridge generator must pass lin check")
+	let checkOut = RunProcess(linBin, ["check", appDir])
+	t.Equal(checkOut.status, 0, "std.gen phase=sem ios-bridge generator must pass lin check:\n" + checkOut.stderr)
 
 	let genH = fs.ReadText(appDir + "/generated/ios/DemoIosKit.h").Ok() ?? ""
 	let genMap = fs.ReadText(appDir + "/generated/ios/module.modulemap").Ok() ?? ""
@@ -688,8 +686,8 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 
 	// 2. Cross-compile a real iOS device static archive via `lin build --target aarch64-ios --static`
 	let iosA = tmp + "/libdemo_ios.a"
-	let buildIosCmd = QuoteShellArg(linBin) + " build " + QuoteShellArg(appDir + "/src/lib.lin") + " --target aarch64-ios --static -o " + QuoteShellArg(iosA)
-	t.Equal(RunShellCmd(buildIosCmd), 0, "lin build --target aarch64-ios --static must succeed")
+	let buildIosOut = RunProcess(linBin, ["build", appDir + "/src/lib.lin", "--target", "aarch64-ios", "--static", "-o", iosA])
+	t.Equal(buildIosOut.status, 0, "lin build --target aarch64-ios --static must succeed:\n" + buildIosOut.stderr)
 
 	let ia = fs.ReadText(iosA).Ok() ?? ""
 	t.Assert(ia.StartsWith("!<arch>\n"), "iOS .a archive must have ar magic")
@@ -698,16 +696,16 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 
 	// 3. Cross-compile iOS Simulator static archive (`aarch64-iossim --static`)
 	let simA = tmp + "/libdemo_iossim.a"
-	let buildSimCmd = QuoteShellArg(linBin) + " build " + QuoteShellArg(appDir + "/src/lib.lin") + " --target aarch64-iossim --static -o " + QuoteShellArg(simA)
-	t.Equal(RunShellCmd(buildSimCmd), 0, "lin build --target aarch64-iossim --static must succeed")
+	let buildSimOut = RunProcess(linBin, ["build", appDir + "/src/lib.lin", "--target", "aarch64-iossim", "--static", "-o", simA])
+	t.Equal(buildSimOut.status, 0, "lin build --target aarch64-iossim --static must succeed:\n" + buildSimOut.stderr)
 	let sa = fs.ReadText(simA).Ok() ?? ""
 	t.Assert(sa.StartsWith("!<arch>\n"), "iOS simulator .a must have ar magic")
 	t.Assert(sa.Contains("_lin_ios_add"), "iOS simulator .a must export _lin_ios_add")
 
 	// 4. Cross-compile iOS shared dylib (`aarch64-ios --shared`) and verify Mach-O 64 + PLATFORM_IOS (2)
 	let iosDylib = tmp + "/libdemo_ios.dylib"
-	let buildDylibCmd = QuoteShellArg(linBin) + " build " + QuoteShellArg(appDir + "/src/lib.lin") + " --target aarch64-ios --shared -o " + QuoteShellArg(iosDylib)
-	t.Equal(RunShellCmd(buildDylibCmd), 0, "lin build --target aarch64-ios --shared must succeed")
+	let buildDylibOut = RunProcess(linBin, ["build", appDir + "/src/lib.lin", "--target", "aarch64-ios", "--shared", "-o", iosDylib])
+	t.Equal(buildDylibOut.status, 0, "lin build --target aarch64-ios --shared must succeed:\n" + buildDylibOut.stderr)
 	let ib = fs.ReadText(iosDylib).Ok() ?? ""
 	t.Equal(ReadU32LE(ib, 0) & 0xFFFFFFFF, 0xFEEDFACF) // MH_MAGIC_64
 	t.Equal(ReadU32LE(ib, 12), 6) // MH_DYLIB
@@ -1115,8 +1113,8 @@ fun TestSwiftcTypechecksGeneratedNestedAndRenamedArtifacts(t: ^testing.Test) {
 	t.Assert(!bundle.model.HasErrors())
 
 	let tmp = t.TempDir().Replace("\\", "/")
-	let versionLog = tmp + "/swiftc_version.txt"
-	if RunShellCmd("swiftc --version > " + QuoteShellArg(versionLog) + " 2>&1") != 0 {
+	let verOut = RunProcess("swiftc", ["--version"])
+	if verOut.status != 0 {
 		t.Skip("swiftc not available; skipped generated Swift compile verification")
 		return
 	}
@@ -1125,11 +1123,9 @@ fun TestSwiftcTypechecksGeneratedNestedAndRenamedArtifacts(t: ^testing.Test) {
 	t.Assert(fs.WriteText(dir + "/SwiftCheckKit.h", bundle.header).Ok() != .None)
 	t.Assert(fs.WriteText(dir + "/module.modulemap", bundle.moduleMap).Ok() != .None)
 	t.Assert(fs.WriteText(dir + "/SwiftCheckKit.swift", bundle.swift).Ok() != .None)
-	let logPath = tmp + "/swiftc.log"
-	let cmd = "swiftc -typecheck -I " + QuoteShellArg(dir) + " " + QuoteShellArg(dir + "/SwiftCheckKit.swift") + " > " + QuoteShellArg(logPath) + " 2>&1"
-	let rc = RunShellCmd(cmd)
-	let logTxt = fs.ReadText(logPath).Ok() ?? ""
-	t.Equal(rc, 0, "swiftc -typecheck must accept generated C header/modulemap/Swift wrapper:\n" + logTxt)
+	let swiftOut = RunProcess("swiftc", ["-typecheck", "-I", dir, dir + "/SwiftCheckKit.swift"])
+	let logTxt = swiftOut.stdout + swiftOut.stderr
+	t.Equal(swiftOut.status, 0, "swiftc -typecheck must accept generated C header/modulemap/Swift wrapper:\n" + logTxt)
 }
 
 @Bench

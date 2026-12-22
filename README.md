@@ -80,7 +80,7 @@ lin build . --target aarch64-iossim --static -o .lin/ios-build/iossim-arm64/libl
 
 See `templates/ios/` (`Package.swift`, `build-xcframework.sh`) for packaging the static libraries + generated `<Module>.h` + `module.modulemap` into a SwiftPM-ready `.xcframework`.
 
-> **Note**: In Lin 0.18.0 / 0.19.0-dev, `aarch64-ios` and `aarch64-iossim` are natively supported; `x86_64-iossim` is not yet supported by the x64 native backend (`BE009`), so `build-xcframework.sh` defaults to `INCLUDE_X86_64_SIM=auto` and automatically invokes `lipo` once `x86_64-iossim` becomes available.
+> **Note**: Lin 0.20.0 natively supports `aarch64-ios` and `aarch64-iossim` static archives and dylibs; the E2E suite (`TestEndToEndStdGenAndIosStaticArchiveCrossCompile`) asserts the generated `std.gen` bridge, `lin build --target aarch64-ios --static` archive (`!<arch>`, BSD `__.SYMDEF`, exported symbols), simulator static archive, and iOS Mach-O dylib platform metadata, and CI cross-compiles the iOS static archive on every host. `x86_64-iossim` is not supported by the arm64-only native backend (`BE009`), so `build-xcframework.sh` defaults to `INCLUDE_X86_64_SIM=auto` and automatically invokes `lipo` once `x86_64-iossim` becomes available.
 
 ## Programmatic API
 
