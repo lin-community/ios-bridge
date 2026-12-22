@@ -3,6 +3,7 @@
 import std.fs
 import std.gen
 import std.os
+import std.process
 import std.strings
 import std.testing
 
@@ -53,7 +54,7 @@ fun ReadU32LE(b: String, off: I64) -> I64 {
 }
 
 fun QuoteShellArg(s: String) -> String {
-	if os.HostOS() == "windows" {
+	if BuildTarget.OS == .Windows {
 		let norm = s.Replace("/", "\\")
 		if norm.Contains(" ") { return "\"" + norm + "\"" }
 		return norm
@@ -62,12 +63,26 @@ fun QuoteShellArg(s: String) -> String {
 }
 
 fun RunShellCmd(cmd: String) -> I64 {
-	if os.HostOS() == "windows" { return os.RunCmd("\"" + cmd + "\"") }
-	os.RunCmd(cmd)
+	if BuildTarget.OS == .Windows {
+		var c = process.Command.New("cmd.exe")
+		c.Arg("/c")
+		c.Arg(cmd)
+		return match c.Status() {
+			.Ok(rc) => rc
+			.Err(_) => -1
+		}
+	}
+	var c = process.Command.New("sh")
+	c.Arg("-c")
+	c.Arg(cmd)
+	match c.Status() {
+		.Ok(rc) => rc
+		.Err(_) => -1
+	}
 }
 
 fun FindLocalLinBinary() -> String {
-	let isWin = os.HostOS() == "windows"
+	let isWin = BuildTarget.OS == .Windows
 	let binName = if isWin { "lin.exe" } else { "lin" }
 	let envBin = os.Env("LIN_BIN").Trim()
 	if envBin.Len() > 0 && fs.Exists(envBin) { return envBin }
@@ -159,7 +174,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/math.lin"
 		line: 4
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("ReprC", []), MakeAttr("IosExport", [MakeNamedArg("doc", "2D coordinate.")])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -167,7 +182,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			line: 5
 			typ: "F64"
 			resolvedType: "F64"
-			vis: "pub"
+			vis: .Pub
 			isLet: true
 			attrs: []
 		}, gen.FieldInfo{
@@ -175,7 +190,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			line: 6
 			typ: "F64"
 			resolvedType: "F64"
-			vis: "pub"
+			vis: .Pub
 			isLet: true
 			attrs: []
 		}]
@@ -186,7 +201,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/model.lin"
 		line: 12
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Serialize", [])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -194,7 +209,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			line: 13
 			typ: "I64"
 			resolvedType: "I64"
-			vis: "pub"
+			vis: .Pub
 			isLet: true
 			attrs: []
 		}, gen.FieldInfo{
@@ -202,7 +217,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			line: 14
 			typ: "Bool"
 			resolvedType: "Bool"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
@@ -210,7 +225,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			line: 15
 			typ: "String"
 			resolvedType: "String"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
@@ -218,7 +233,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 			line: 16
 			typ: "List[U8]"
 			resolvedType: "List[U8]"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}]
@@ -229,7 +244,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/render.lin"
 		line: 22
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("ReprC", [])]
 		typeParams: []
 		baseType: "I32"
@@ -243,7 +258,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/math.lin"
 		line: 30
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_add_i64")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -272,7 +287,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/text.lin"
 		line: 40
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_greet")]), MakeAttr("IosExport", [MakeNamedArg("doc", "Computes a score."), MakeNamedArg("throwing", "true")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -294,7 +309,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/math.lin"
 		line: 60
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_scale_vec")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -323,7 +338,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/math.lin"
 		line: 70
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_secret")]), MakeAttr("IosSkip", [])]
 		typeParams: []
 		params: []
@@ -434,7 +449,7 @@ fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 10
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_bad_map")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -455,7 +470,7 @@ fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 20
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_gen")])]
 		typeParams: ["T"]
 		params: []
@@ -469,7 +484,7 @@ fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 30
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("dup_sym")])]
 		typeParams: []
 		params: []
@@ -483,7 +498,7 @@ fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 40
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("dup_sym")])]
 		typeParams: []
 		params: []
@@ -539,7 +554,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 	let outDir = tmp + "/ios_gen_out"
 	let diagPath = tmp + "/diag.txt"
 	let inp = gen.GenInput{
-		phase: "sem"
+		phase: .Sem
 		projectDir: "."
 		outputDir: outDir
 		inputs: []
@@ -562,7 +577,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 
 	// Empty snapshot fails with diagnostic
 	let badInp = gen.GenInput{
-		phase: "sem"
+		phase: .Sem
 		projectDir: "."
 		outputDir: outDir
 		inputs: []
@@ -577,7 +592,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 	let errOutDir = tmp + "/ios_err_out"
 	let errDiagPath = tmp + "/ios_err_diag.txt"
 	let errModelInp = gen.GenInput{
-		phase: "sem"
+		phase: .Sem
 		projectDir: "."
 		outputDir: errOutDir
 		inputs: []
@@ -595,7 +610,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 	t.Assert(fs.WriteText(fileBlockingDir, "blocker").Ok() != .None)
 	let writeFailDiag = tmp + "/ios_write_fail_diag.txt"
 	let writeFailInp = gen.GenInput{
-		phase: "sem"
+		phase: .Sem
 		projectDir: "."
 		outputDir: fileBlockingDir
 		inputs: []
