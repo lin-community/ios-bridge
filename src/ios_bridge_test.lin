@@ -1128,6 +1128,57 @@ fun TestSwiftcTypechecksGeneratedNestedAndRenamedArtifacts(t: ^testing.Test) {
 	t.Equal(swiftOut.status, 0, "swiftc -typecheck must accept generated C header/modulemap/Swift wrapper:\n" + logTxt)
 }
 
+@Test
+fun TestRecursiveByValueStructRejected(t: ^testing.Test) {
+	let src = """
+		@ReprC
+		pub struct Node {
+			pub value: I64
+			pub next: Node
+		}
+
+		@ReprC
+		pub struct CycleA {
+			pub b: CycleB
+		}
+
+		@ReprC
+		pub struct CycleB {
+			pub a: CycleA
+		}
+
+		@ReprC
+		pub struct SafeNode {
+			pub value: I64
+			pub next: *SafeNode
+		}
+		"""
+	let model = ExtractModelFromSource("src/recursive.lin", src, Options.Default())
+	t.Assert(model.HasErrors(), "recursive by-value structs must produce error diagnostics")
+	var sawDirect = false
+	var sawMutualA = false
+	var sawMutualB = false
+	var sawSafe = false
+	for d in model.diagnostics {
+		if d.message.Contains("recursive by-value struct field \"Node.next\"") {
+			sawDirect = true
+		}
+		if d.message.Contains("recursive by-value struct field \"CycleA.b\"") {
+			sawMutualA = true
+		}
+		if d.message.Contains("recursive by-value struct field \"CycleB.a\"") {
+			sawMutualB = true
+		}
+		if d.message.Contains("SafeNode") {
+			sawSafe = true
+		}
+	}
+	t.Assert(sawDirect, "direct self-referential by-value struct must be rejected")
+	t.Assert(sawMutualA, "mutual recursion CycleA -> CycleB must be rejected")
+	t.Assert(sawMutualB, "mutual recursion CycleB -> CycleA must be rejected")
+	t.Assert(!sawSafe, "pointer-based self-referential SafeNode must remain valid")
+}
+
 @Bench
 fun BenchIosBridgeCodegen(b: ^testing.Bench) {
 	let src = """

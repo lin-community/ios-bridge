@@ -43,6 +43,9 @@ jobs:
       - name: Verify toolchain
         run: lin --version
 
+      - name: Fetch dependencies
+        run: lin fetch .
+
       - name: Format check
         run: lin fmt --check .
 
@@ -73,11 +76,11 @@ jobs:
           if (-not (Test-Path .lin/ci-ios/libios_bridge.a)) { throw "missing iOS static archive" }
 
       - name: Run tests
-        run: lin test --no-cache .
+        run: lin test --no-cache -v .
 
       - name: Race tests
         if: runner.os == 'Linux'
-        run: lin test --no-cache --race .
+        run: lin test --no-cache --race -v .
 
   test-macos-manual:
     name: Manual macOS verification
@@ -95,6 +98,9 @@ jobs:
       - name: Verify toolchain
         run: lin --version
 
+      - name: Fetch dependencies
+        run: lin fetch .
+
       - name: Format check
         run: lin fmt --check .
 
@@ -108,7 +114,7 @@ jobs:
           test -s .lin/ci-ios/libios_bridge.a
 
       - name: Run tests
-        run: lin test --no-cache .
+        run: lin test --no-cache -v .
 
       - name: Race tests
-        run: lin test --no-cache --race .
+        run: lin test --no-cache --race -v .

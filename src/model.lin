@@ -1,5 +1,6 @@
 //! Pure-Lin iOS C Header, Clang ModuleMap, and Swift bridge model, attributes, and `std.gen` Snapshot extractor.
 
+import bridge_core
 import std.gen
 import std.strings
 
@@ -17,138 +18,28 @@ pub struct IosExport {
 pub struct IosSkip {}
 
 /// Typed representation of a Lin type mapped onto the iOS C ABI / Swift bridge.
-pub enum BridgeType {
-	Unit
-	Bool
-	I8
-	I16
-	I32
-	I64
-	U8
-	U16
-	U32
-	U64
-	ISize
-	USize
-	F32
-	F64
-	String
-	Bytes
-	RawPtr(String)
-	Struct(String)
-	Enum(String)
-	Unsupported(String)
-}
+pub type BridgeType = bridge_core.BridgeType
 
 /// A single field in an exported struct (`@ReprC`, `@Serialize`, or `@IosExport`).
-pub struct BridgeField {
-	pub name: String
-	pub swiftName: String
-	pub typ: BridgeType
-	pub rawType: String
-	pub isLet: Bool
-	pub line: I64
-}
+pub type BridgeField = bridge_core.BridgeField
 
 /// An exported struct definition shared between Lin C ABI and Swift structs.
-pub struct BridgeStruct {
-	pub name: String
-	pub swiftName: String
-	pub isReprC: Bool
-	pub isSerialize: Bool
-	pub doc: String
-	pub file: String
-	pub line: I64
-	pub fields: List[BridgeField]
-}
+pub type BridgeStruct = bridge_core.BridgeStruct
 
 /// A single variant of an exported integer-backed or unit enum.
-pub struct BridgeEnumVariant {
-	pub name: String
-	pub swiftName: String
-	pub rawValue: I64
-}
+pub type BridgeEnumVariant = bridge_core.BridgeEnumVariant
 
 /// An exported enum definition mapped to a Swift `enum`.
-pub struct BridgeEnum {
-	pub name: String
-	pub swiftName: String
-	pub baseType: String
-	pub isReprC: Bool
-	pub doc: String
-	pub file: String
-	pub line: I64
-	pub variants: List[BridgeEnumVariant]
-}
+pub type BridgeEnum = bridge_core.BridgeEnum
 
 /// A parameter in an exported iOS bridge function.
-pub struct BridgeParam {
-	pub name: String
-	pub swiftName: String
-	pub typ: BridgeType
-	pub rawType: String
-}
+pub type BridgeParam = bridge_core.BridgeParam
 
 /// An exported Lin function exposed in `<Module>.h` and wrapped in `<Module>.swift`.
-pub struct BridgeFunc {
-	pub linName: String
-	pub cSymbol: String
-	pub swiftName: String
-	pub doc: String
-	pub file: String
-	pub line: I64
-	pub params: List[BridgeParam]
-	pub retType: BridgeType
-	pub rawRetType: String
-	pub isThrowing: Bool
-}
+pub type BridgeFunc = bridge_core.BridgeFunc
 
 /// Extracted, validated iOS bridge IR ready for C Header, ModuleMap, and Swift code generation.
-pub struct BridgeModel {
-	pub structs: List[BridgeStruct]
-	pub enums: List[BridgeEnum]
-	pub functions: List[BridgeFunc]
-	pub diagnostics: List[gen.GenDiagnostic]
-}
-
-def BridgeModel {
-	/// Creates an empty `BridgeModel` for programmatic descriptor construction.
-	pub fun New() -> BridgeModel {
-		BridgeModel{
-			structs: []
-			enums: []
-			functions: []
-			diagnostics: []
-		}
-	}
-
-	/// Returns `true` if any error-severity diagnostic was recorded during extraction or validation.
-
-	pub fun HasErrors(self) -> Bool {
-		for d in self.diagnostics {
-			if d.severity == .Error { return true }
-		}
-		false
-	}
-
-	/// Appends a struct descriptor to this model.
-
-	pub fun AddStruct(var self, st: BridgeStruct) {
-		self.structs.Push(st)
-	}
-
-	/// Appends an enum descriptor to this model.
-
-	pub fun AddEnum(var self, en: BridgeEnum) {
-		self.enums.Push(en)
-	}
-
-	/// Appends a function descriptor to this model.
-
-	pub fun AddFunc(var self, fn: BridgeFunc) {
-		self.functions.Push(fn)
-	}
-}
+pub type BridgeModel = bridge_core.BridgeModel
 
 /// Configuration controlling iOS C Header, Clang ModuleMap, and Swift wrapper generation.
 pub struct Options {
@@ -181,7 +72,6 @@ def Options {
 	}
 
 	/// Returns the effective Swift module name (e.g. `"LinBridge"`).
-
 	pub fun EffectiveModuleName(self) -> String {
 		let m = self.moduleName.Trim()
 		if m.Len() > 0 { return m }
@@ -189,7 +79,6 @@ def Options {
 	}
 
 	/// Returns the effective Clang FFI module name (e.g. `"LinBridgeFFI"`).
-
 	pub fun EffectiveFfiModuleName(self) -> String {
 		let f = self.ffiModuleName.Trim()
 		if f.Len() > 0 { return f }
@@ -197,7 +86,6 @@ def Options {
 	}
 
 	/// Returns the effective C header filename (e.g. `"LinBridge.h"`).
-
 	pub fun EffectiveHeaderFileName(self) -> String {
 		let custom = self.headerOutFile.Trim()
 		if custom.Len() > 0 { return custom }
@@ -205,7 +93,6 @@ def Options {
 	}
 
 	/// Returns the effective Clang modulemap filename (defaults to `"module.modulemap"`).
-
 	pub fun EffectiveModuleMapFileName(self) -> String {
 		let custom = self.moduleMapOutFile.Trim()
 		if custom.Len() > 0 { return custom }
@@ -213,7 +100,6 @@ def Options {
 	}
 
 	/// Returns the effective Swift wrapper filename (e.g. `"LinBridge.swift"`).
-
 	pub fun EffectiveSwiftFileName(self) -> String {
 		let custom = self.swiftOutFile.Trim()
 		if custom.Len() > 0 { return custom }
@@ -221,1062 +107,73 @@ def Options {
 	}
 }
 
-// --- Shared String & Identifier Helpers ---
-
-fun AsciiLower(s: String) -> String {
-	let sb = StringBuilder.New()
-	var i = 0
-	for i < s.Len() {
-		let b = s.ByteAt(i)
-		if b >= b'A' && b <= b'Z' {
-			sb.AppendByte(b + 32u8)
-		} else {
-			sb.AppendByte(b)
-		}
-		i += 1
-	}
-	sb.Build()
+fun ProfileForOptions(opts: Options) -> bridge_core.BridgeProfile {
+	var profile = bridge_core.BridgeProfile.Ios()
+	profile.includeAllExportAttrs = opts.includeAllExportAttrs
+	profile.includeReprC = opts.includeReprC
+	profile.includeSerialize = opts.includeSerialize
+	profile.excludeOtherAttributes = true
+	profile
 }
 
-fun AsciiUpper(s: String) -> String {
-	let sb = StringBuilder.New()
-	var i = 0
-	for i < s.Len() {
-		let b = s.ByteAt(i)
-		if b >= b'a' && b <= b'z' {
-			sb.AppendByte(b - 32u8)
-		} else {
-			sb.AppendByte(b)
-		}
-		i += 1
-	}
-	sb.Build()
-}
-
-fun ByteToAsciiUpper(b: U8) -> U8 {
-	if b >= b'a' && b <= b'z' { return b - 32u8 }
-	b
-}
-
-fun ByteToAsciiLower(b: U8) -> U8 {
-	if b >= b'A' && b <= b'Z' { return b + 32u8 }
-	b
-}
-
-fun IsAsciiAlpha(b: U8) -> Bool {
-	b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z'
-}
-
-fun IsAsciiDigit(b: U8) -> Bool {
-	b >= b'0' && b <= b'9'
-}
-
-fun IsAsciiIdentStart(b: U8) -> Bool {
-	IsAsciiAlpha(b) || b == b'_'
-}
-
-fun IsAsciiIdentCont(b: U8) -> Bool {
-	IsAsciiIdentStart(b) || IsAsciiDigit(b)
-}
-
-fun IsValidCSymbol(s: String) -> Bool {
-	if s.Len() == 0 { return false }
-	if !IsAsciiIdentStart(s.ByteAt(0)) { return false }
-	var i = 1
-	for i < s.Len() {
-		if !IsAsciiIdentCont(s.ByteAt(i)) { return false }
-		i += 1
-	}
-	true
-}
-
-fun IsPureAscii(s: String) -> Bool {
-	var i = 0
-	for i < s.Len() {
-		if s.ByteAt(i) >= 128u8 { return false }
-		i += 1
-	}
-	true
-}
-
-fun CompareStr(a: String, b: String) -> I64 {
-	let na = a.Len()
-	let nb = b.Len()
-	let lim = if na < nb { na } else { nb }
-	var i = 0
-	for i < lim {
-		let ba = a.ByteAt(i) as I64
-		let bb = b.ByteAt(i) as I64
-		if ba < bb { return -1 }
-		if ba > bb { return 1 }
-		i += 1
-	}
-	if na < nb { return -1 }
-	if na > nb { return 1 }
-	0
-}
-
-/// Converts a Lin identifier (`IosAdd`, `calc_sum`, `HTTPGet`) into idiomatic Swift `lowerCamelCase`.
-pub fun ToCamelCase(raw: String) -> String {
-	let s = raw.Trim()
-	if s.Len() == 0 { return "fn" }
-	if s.Contains("_") || s.Contains("-") {
-		let sb = StringBuilder.New()
-		var capNext = false
-		var wrote = false
-		var i = 0
-		for i < s.Len() {
-			let b = s.ByteAt(i)
-			if b == b'_' || b == b'-' {
-				if wrote {
-					capNext = true
-				}
-			} else if !wrote {
-				sb.AppendByte(ByteToAsciiLower(b))
-				wrote = true
-				capNext = false
-			} else if capNext {
-				sb.AppendByte(ByteToAsciiUpper(b))
-				capNext = false
-			} else {
-				sb.AppendByte(ByteToAsciiLower(b))
-			}
-			i += 1
-		}
-		let out = sb.Build()
-		if out.Len() == 0 { return "fn" }
-		return out
-	}
-
-	let sb = StringBuilder.New()
-	var i = 0
-	for i < s.Len() {
-		let b = s.ByteAt(i)
-		if i == 0 && b >= b'A' && b <= b'Z' {
-			sb.AppendByte(b + 32u8)
-		} else if b >= b'A' && b <= b'Z' && i > 0 && s.ByteAt(i - 1) >= b'A' && s.ByteAt(i - 1) <= b'Z' {
-			let nextIsLower = i + 1 < s.Len() && s.ByteAt(i + 1) >= b'a' && s.ByteAt(i + 1) <= b'z'
-			if nextIsLower {
-				sb.AppendByte(b)
-			} else {
-				sb.AppendByte(b + 32u8)
-			}
-		} else {
-			sb.AppendByte(b)
-		}
-		i += 1
-	}
-	sb.Build()
-}
-
-fun StripModulePrefix(raw: String) -> String {
-	let s = raw.Trim()
-	var lastSep = -1
-	var i = 0
-	for i < s.Len() {
-		let b = s.ByteAt(i)
-		if b == b'.' || b == b':' {
-			lastSep = i
-		}
-		i += 1
-	}
-	if lastSep >= 0 && lastSep + 1 < s.Len() {
-		return s.Slice(lastSep + 1, s.Len()).Trim()
-	}
-	s
-}
-
-fun AttrsHas(attrs: List[gen.AttrInfo], name: String) -> Bool {
-	for a in attrs {
-		if a.name == name { return true }
-	}
-	false
-}
-
-fun AttrsGet(attrs: List[gen.AttrInfo], name: String) -> ?gen.AttrInfo {
-	for a in attrs {
-		if a.name == name { return .Some(a) }
-	}
-	.None
-}
-
-fun ChooseTypeStr(resolved: String, raw: String) -> String {
-	if resolved.Trim().Len() > 0 { return resolved.Trim() }
-	raw.Trim()
-}
-
-fun FindTopLevelBang(s: String) -> I64 {
-	var dBrk = 0
-	var dPar = 0
-	var i = 0
-	for i < s.Len() {
-		let b = s.ByteAt(i)
-		if b == b'[' {
-			dBrk += 1
-		} else if b == b']' && dBrk > 0 {
-			dBrk -= 1
-		} else if b == b'(' {
-			dPar += 1
-		} else if b == b')' && dPar > 0 {
-			dPar -= 1
-		} else if b == b'!' && dBrk == 0 && dPar == 0 {
-			return i
-		}
-		i += 1
-	}
-	-1
-}
-
-struct UnwrappedRet {
-	okType: String
-	isResult: Bool
-}
-
-fun UnwrapResultReturn(rawRet: String) -> UnwrappedRet {
-	let s = rawRet.Trim()
-	let bangIdx = FindTopLevelBang(s)
-	if bangIdx > 0 {
-		return UnwrappedRet{ okType: s.Slice(0, bangIdx).Trim(); isResult: true }
-	}
-	if s.StartsWith("Result[") && s.EndsWith("]") {
-		let inner = s.Slice(7, s.Len() - 1)
-		let parts = SplitTopLevelCommas(inner)
-		if parts.Len() >= 1 {
-			return UnwrappedRet{ okType: parts[0].Trim(); isResult: true }
-		}
-	}
-	UnwrappedRet{ okType: s; isResult: false }
-}
-
-/// Parses a Lin type string into a typed `BridgeType`, resolving known exported structs and enums.
-pub fun ParseBridgeType(linType: String, knownStructs: Set[String], knownEnums: Set[String], aliasMap: Map[String, String]) -> BridgeType {
-	var s = linType.Trim()
-	if s.Len() == 0 { return .Unit }
-	if s.StartsWith("var ") {
-		s = s.Slice(4, s.Len()).Trim()
-	}
-	if aliasMap.Has(s) {
-		s = aliasMap.GetOr(s, s)
-	}
-
-	if s.StartsWith("?") {
-		let inner = s.Slice(1, s.Len()).Trim()
-		if inner.StartsWith("*") { return .RawPtr(inner.Slice(1, inner.Len()).Trim()) }
-		return .Unsupported(s)
-	}
-
-	if s.StartsWith("*") { return .RawPtr(s.Slice(1, s.Len()).Trim()) }
-
-	if s == "List[U8]" || s == "Slice[U8]" { return .Bytes }
-
-	let short = StripModulePrefix(s)
-	let resolvedShort = if aliasMap.Has(short) { aliasMap.GetOr(short, short) } else { short }
-
-	match resolvedShort {
-		"Unit" | "CVoid" | "Void" => .Unit
-		"Bool" => .Bool
-		"I8" | "CChar" => .I8
-		"I16" => .I16
-		"I32" | "CInt" => .I32
-		"I64" => .I64
-		"U8" => .U8
-		"U16" => .U16
-		"U32" => .U32
-		"U64" => .U64
-		"ISize" => .ISize
-		"USize" => .USize
-		"F32" => .F32
-		"F64" => .F64
-		"String" => .String
-		_ => {
-			if knownStructs.Has(resolvedShort) { return .Struct(resolvedShort) }
-			if knownEnums.Has(resolvedShort) { return .Enum(resolvedShort) }
-			.Unsupported(s)
-		}
-	}
-}
-
-fun ShouldExportStruct(st: gen.StructInfo, opts: Options) -> Bool {
-	if AttrsHas(st.attrs, "IosSkip") { return false }
-	if AttrsHas(st.attrs, "Attribute") && !AttrsHas(st.attrs, "IosExport") {
-		return false
-	}
-	if AttrsHas(st.attrs, "IosExport") { return true }
-	if opts.includeReprC && AttrsHas(st.attrs, "ReprC") { return true }
-	if opts.includeSerialize && AttrsHas(st.attrs, "Serialize") { return true }
-	false
-}
-
-fun ShouldExportEnum(en: gen.EnumInfo, opts: Options) -> Bool {
-	if AttrsHas(en.attrs, "IosSkip") { return false }
-	if AttrsHas(en.attrs, "IosExport") { return true }
-	if opts.includeReprC && AttrsHas(en.attrs, "ReprC") { return true }
-	false
-}
-
-fun ShouldExportFunc(fn: gen.FuncInfo, opts: Options) -> Bool {
-	if AttrsHas(fn.attrs, "IosSkip") { return false }
-	if AttrsHas(fn.attrs, "IosExport") { return true }
-	if opts.includeAllExportAttrs && AttrsHas(fn.attrs, "Export") { return true }
-	false
-}
-
-fun ResolveCSymbol(fn: gen.FuncInfo) -> String {
-	if let .Some(expAttr) = AttrsGet(fn.attrs, "Export") {
-		let sym = (expAttr.Arg("symbol", 0) ?? "").Trim()
-		if sym.Len() > 0 { return sym }
-	}
-	if fn.owner.Len() > 0 { return fn.owner + "_" + fn.name }
-	fn.name
-}
-
-fun ResolveSwiftFuncName(fn: gen.FuncInfo) -> String {
-	if let .Some(a) = AttrsGet(fn.attrs, "IosExport") {
-		let custom = (a.Arg("name", 0) ?? "").Trim()
-		if custom.Len() > 0 { return custom }
-	}
-	ToCamelCase(fn.name)
-}
-
-fun ResolveSwiftTypeName(origName: String, attrs: List[gen.AttrInfo]) -> String {
-	if let .Some(a) = AttrsGet(attrs, "IosExport") {
-		let custom = (a.Arg("name", 0) ?? "").Trim()
-		if custom.Len() > 0 { return custom }
-	}
-	origName
-}
-
-fun ExtractDoc(attrs: List[gen.AttrInfo]) -> String {
-	if let .Some(a) = AttrsGet(attrs, "IosExport") {
-		return (a.Arg("doc", 1) ?? "").Trim()
-	}
-	""
-}
-
-fun ExtractThrowingAttr(attrs: List[gen.AttrInfo]) -> Bool {
-	if let .Some(a) = AttrsGet(attrs, "IosExport") {
-		let v = AsciiLower((a.Arg("throwing", 2) ?? "").Trim())
-		return v == "true" || v == "1"
-	}
-	false
-}
-
-fun RegisterAlias(modAlias: String, origName: String, targetName: String, aliasMap: Map[String, String]) {
-	if modAlias.Len() > 0 {
-		aliasMap.Set("mod_" + modAlias + "_" + origName, targetName)
-		aliasMap.Set(modAlias + "." + origName, targetName)
-		aliasMap.Set(modAlias + "::" + origName, targetName)
-	}
-	aliasMap.Set(origName, targetName)
-}
-
-fun IsKnownReprCStruct(structs: List[BridgeStruct], name: String) -> Bool {
-	for st in structs {
-		if (st.name == name || st.swiftName == name) && st.isReprC { return true }
-	}
-	false
-}
-
-fun IsKnownReprCEnum(enums: List[BridgeEnum], name: String) -> Bool {
-	for en in enums {
-		if (en.name == name || en.swiftName == name) && en.isReprC { return true }
-	}
-	false
-}
-
-fun IsFfiSafeBridgeType(bt: BridgeType, structs: List[BridgeStruct], enums: List[BridgeEnum]) -> Bool {
-	match bt {
-		.Bool | .I8 | .I16 | .I32 | .I64 | .U8 | .U16 | .U32 | .U64 | .ISize | .USize | .F32 | .F64 | .RawPtr(_) | .Unit => true
-		.Struct(name) => IsKnownReprCStruct(structs, name)
-		.Enum(name) => IsKnownReprCEnum(enums, name)
-		_ => false
-	}
-}
-
-/// Validates a `BridgeModel` against `opts`, appending source-mapped error diagnostics.
-pub fun ValidateModel(var model: BridgeModel, opts: Options) {
-	if !IsValidCSymbol(opts.EffectiveModuleName()) {
-		model.diagnostics.Push(gen.GenDiagnostic{
+fun ValidateOptions(opts: Options, var diagnostics: List[gen.GenDiagnostic]) {
+	if !bridge_core.IsValidCSymbol(opts.EffectiveModuleName()) {
+		diagnostics.Push(gen.GenDiagnostic{
 			severity: .Error
 			file: "lin.toml"
 			line: 1
 			message: "invalid iOS moduleName \"" + opts.moduleName + "\""
 		})
 	}
-	if !IsValidCSymbol(opts.EffectiveFfiModuleName()) {
-		model.diagnostics.Push(gen.GenDiagnostic{
+	if !bridge_core.IsValidCSymbol(opts.EffectiveFfiModuleName()) {
+		diagnostics.Push(gen.GenDiagnostic{
 			severity: .Error
 			file: "lin.toml"
 			line: 1
 			message: "invalid iOS ffiModuleName \"" + opts.EffectiveFfiModuleName() + "\""
 		})
 	}
+}
 
-	let seenTypes: Set[String] = []
-	for en in model.enums {
-		if seenTypes.Has(en.swiftName) {
-			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: .Error
-				file: en.file
-				line: en.line
-				message: "duplicate exported iOS enum name \"" + en.swiftName + "\""
-			})
-		}
-		seenTypes.Add(en.swiftName)
-	}
-	for st in model.structs {
-		if seenTypes.Has(st.swiftName) {
-			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: .Error
-				file: st.file
-				line: st.line
-				message: "duplicate exported iOS struct name \"" + st.swiftName + "\""
-			})
-		}
-		seenTypes.Add(st.swiftName)
-		for fld in st.fields {
-			match fld.typ {
-				.Unsupported(raw) => {
-					model.diagnostics.Push(gen.GenDiagnostic{
-						severity: .Error
-						file: st.file
-						line: if fld.line > 0 { fld.line } else { st.line }
-						message: "unsupported iOS bridge field type \"" + raw + "\" in struct \"" + st.name + "." + fld.name + "\""
-					})
-				}
-				_ => {
-					if st.isReprC && !IsFfiSafeBridgeType(fld.typ, model.structs, model.enums) {
-						model.diagnostics.Push(gen.GenDiagnostic{
-							severity: .Error
-							file: st.file
-							line: if fld.line > 0 { fld.line } else { st.line }
-							message: "SEM043: @ReprC struct \"" + st.name + "\" field \"" + fld.name + "\" type \"" + fld.rawType + "\" is not FFI-safe"
-						})
-					}
-				}
-			}
-		}
-	}
+/// Converts a Lin identifier (`IosAdd`, `calc_sum`, `HTTPGet`) into idiomatic Swift `lowerCamelCase`.
+pub fun ToCamelCase(raw: String) -> String {
+	bridge_core.ToCamelCase(raw)
+}
 
-	let seenCSyms: Set[String] = []
-	let seenSwiftMethods: Set[String] = []
-	for fn in model.functions {
-		if !IsPureAscii(fn.cSymbol) || !IsValidCSymbol(fn.cSymbol) {
-			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: .Error
-				file: fn.file
-				line: fn.line
-				message: "invalid C export symbol \"" + fn.cSymbol + "\" on function \"" + fn.linName + "\""
-			})
-		}
-		if seenCSyms.Has(fn.cSymbol) {
-			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: .Error
-				file: fn.file
-				line: fn.line
-				message: "duplicate exported C symbol \"" + fn.cSymbol + "\""
-			})
-		}
-		seenCSyms.Add(fn.cSymbol)
+/// Parses a Lin type string into a typed `BridgeType`, resolving known exported structs and enums.
+pub fun ParseBridgeType(linType: String, knownStructs: Set[String], knownEnums: Set[String], aliasMap: Map[String, String]) -> BridgeType {
+	bridge_core.ParseBridgeType(linType, knownStructs, knownEnums, aliasMap)
+}
 
-		if seenSwiftMethods.Has(fn.swiftName) {
-			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: .Error
-				file: fn.file
-				line: fn.line
-				message: "duplicate exported Swift function name \"" + fn.swiftName + "\""
-			})
-		}
-		seenSwiftMethods.Add(fn.swiftName)
-
-		for p in fn.params {
-			match p.typ {
-				.Unsupported(raw) => {
-					model.diagnostics.Push(gen.GenDiagnostic{
-						severity: .Error
-						file: fn.file
-						line: fn.line
-						message: "unsupported iOS bridge parameter type \"" + raw + "\" for parameter \"" + p.name + "\" in \"" + fn.linName + "\""
-					})
-				}
-				.Unit => {
-					model.diagnostics.Push(gen.GenDiagnostic{
-						severity: .Error
-						file: fn.file
-						line: fn.line
-						message: "Unit parameter \"" + p.name + "\" is not supported in iOS C ABI function \"" + fn.linName + "\""
-					})
-				}
-				_ => {
-					if !IsFfiSafeBridgeType(p.typ, model.structs, model.enums) {
-						model.diagnostics.Push(gen.GenDiagnostic{
-							severity: .Error
-							file: fn.file
-							line: fn.line
-							message: "SEM043: @Export function \"" + fn.linName + "\" parameter type \"" + p.rawType + "\" is not FFI-safe"
-						})
-					}
-				}
-			}
-		}
-		match fn.retType {
-			.Unsupported(raw) => {
-				model.diagnostics.Push(gen.GenDiagnostic{
-					severity: .Error
-					file: fn.file
-					line: fn.line
-					message: "unsupported iOS bridge return type \"" + raw + "\" in \"" + fn.linName + "\""
-				})
-			}
-			_ => {
-				if !IsFfiSafeBridgeType(fn.retType, model.structs, model.enums) {
-					model.diagnostics.Push(gen.GenDiagnostic{
-						severity: .Error
-						file: fn.file
-						line: fn.line
-						message: "SEM043: @Export function \"" + fn.linName + "\" return type \"" + fn.rawRetType + "\" is not FFI-safe"
-					})
-				}
-			}
-		}
-	}
+/// Validates a `BridgeModel` against `opts`, appending source-mapped error diagnostics.
+pub fun ValidateModel(var model: BridgeModel, opts: Options) {
+	ValidateOptions(opts, var model.diagnostics)
+	bridge_core.ValidateBridgeModel(var model, ProfileForOptions(opts))
 }
 
 /// Extracts and validates a typed `BridgeModel` from a `std.gen.Snapshot`.
 pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> BridgeModel {
-	var model = BridgeModel.New()
-	let knownStructs: Set[String] = []
-	let knownEnums: Set[String] = []
-	let aliasMap: Map[String, String] = [:]
-
-	for en in snap.enums {
-		if !ShouldExportEnum(en, opts) { continue }
-		let sName = ResolveSwiftTypeName(en.name, en.attrs)
-		knownEnums.Add(sName)
-		RegisterAlias(en.modAlias, en.name, sName, aliasMap)
-	}
-	for st in snap.structs {
-		if !ShouldExportStruct(st, opts) { continue }
-		let sName = ResolveSwiftTypeName(st.name, st.attrs)
-		knownStructs.Add(sName)
-		RegisterAlias(st.modAlias, st.name, sName, aliasMap)
-	}
-
-	for en in snap.enums {
-		if !ShouldExportEnum(en, opts) { continue }
-		if en.typeParams.Len() > 0 {
-			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: .Error
-				file: en.file
-				line: en.line
-				message: "generic enum \"" + en.name + "\" cannot be exported across iOS C ABI"
-			})
-			continue
-		}
-		let variants: List[BridgeEnumVariant] = []
-		var nextVal: I64 = 0
-		var hasPayload = false
-		for vr in en.variants {
-			if vr.payloadTypes.Len() > 0 {
-				hasPayload = true
-			}
-			variants.Push(BridgeEnumVariant{ name: vr.name; swiftName: ToCamelCase(vr.name); rawValue: nextVal })
-			nextVal += 1
-		}
-		if hasPayload {
-			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: .Error
-				file: en.file
-				line: en.line
-				message: "algebraic enum \"" + en.name + "\" with variant payloads is not supported across iOS C ABI"
-			})
-			continue
-		}
-		model.enums.Push(BridgeEnum{
-			name: en.name
-			swiftName: ResolveSwiftTypeName(en.name, en.attrs)
-			baseType: if en.baseType.Trim().Len() > 0 { en.baseType.Trim() } else { "I32" }
-			isReprC: AttrsHas(en.attrs, "ReprC")
-			doc: ExtractDoc(en.attrs)
-			file: en.file
-			line: en.line
-			variants: variants
-		})
-	}
-
-	for st in snap.structs {
-		if !ShouldExportStruct(st, opts) { continue }
-		if st.typeParams.Len() > 0 {
-			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: .Error
-				file: st.file
-				line: st.line
-				message: "generic struct \"" + st.name + "\" cannot be exported across iOS C ABI"
-			})
-			continue
-		}
-		let fields: List[BridgeField] = []
-		for fld in st.fields {
-			if AttrsHas(fld.attrs, "IosSkip") { continue }
-			let rawT = ChooseTypeStr(fld.resolvedType, fld.typ)
-			fields.Push(BridgeField{
-				name: fld.name
-				swiftName: ToCamelCase(fld.name)
-				typ: ParseBridgeType(rawT, knownStructs, knownEnums, aliasMap)
-				rawType: rawT
-				isLet: fld.isLet
-				line: fld.line
-			})
-		}
-		model.structs.Push(BridgeStruct{
-			name: st.name
-			swiftName: ResolveSwiftTypeName(st.name, st.attrs)
-			isReprC: AttrsHas(st.attrs, "ReprC")
-			isSerialize: AttrsHas(st.attrs, "Serialize")
-			doc: ExtractDoc(st.attrs)
-			file: st.file
-			line: st.line
-			fields: fields
-		})
-	}
-
-	for fn in snap.functions {
-		if !ShouldExportFunc(fn, opts) { continue }
-		if fn.typeParams.Len() > 0 {
-			model.diagnostics.Push(gen.GenDiagnostic{
-				severity: .Error
-				file: fn.file
-				line: fn.line
-				message: "generic function \"" + fn.name + "\" cannot be exported across iOS C ABI"
-			})
-			continue
-		}
-		let params: List[BridgeParam] = []
-		var idx = 0
-		for p in fn.params {
-			if p.isVariadic {
-				model.diagnostics.Push(gen.GenDiagnostic{
-					severity: .Error
-					file: fn.file
-					line: fn.line
-					message: "variadic parameter \"" + p.name + "\" is not supported in iOS C ABI function \"" + fn.name + "\""
-				})
-				continue
-			}
-			let rawT = ChooseTypeStr(p.resolvedType, p.typ)
-			let pName = if p.name.Trim().Len() > 0 { p.name.Trim() } else { "arg" + idx.ToString() }
-			params.Push(BridgeParam{
-				name: pName
-				swiftName: ToCamelCase(pName)
-				typ: ParseBridgeType(rawT, knownStructs, knownEnums, aliasMap)
-				rawType: rawT
-			})
-			idx += 1
-		}
-		let rawRet = ChooseTypeStr(fn.resolvedRetType, fn.retType)
-		let unwrapped = UnwrapResultReturn(rawRet)
-		let isThrowing = unwrapped.isResult || ExtractThrowingAttr(fn.attrs)
-		model.functions.Push(BridgeFunc{
-			linName: fn.name
-			cSymbol: ResolveCSymbol(fn)
-			swiftName: ResolveSwiftFuncName(fn)
-			doc: ExtractDoc(fn.attrs)
-			file: fn.file
-			line: fn.line
-			params: params
-			retType: ParseBridgeType(unwrapped.okType, knownStructs, knownEnums, aliasMap)
-			rawRetType: rawRet
-			isThrowing: isThrowing
-		})
-	}
-
-	ValidateModel(var model, opts)
+	var model = bridge_core.ExtractBridgeModel(snap, ProfileForOptions(opts))
+	ValidateOptions(opts, var model.diagnostics)
 	model
 }
 
 /// Parses a `std.gen` semantic snapshot JSON string and extracts a validated `BridgeModel`.
 pub fun ExtractModelFromJson(snapshotJson: String, opts: Options) -> Result[BridgeModel, String] {
-	match gen.ParseSnapshot(snapshotJson) {
-		.Ok(snap) => .Ok(ExtractModel(snap, opts))
-		.Err(e) => .Err(e.ToString())
-	}
-}
-
-// --- Direct Lin Source Extractor ---
-
-fun StripLineComment(line: String) -> String {
-	var inStr = false
-	var esc = false
-	var i = 0
-	for i < line.Len() {
-		let b = line.ByteAt(i)
-		if inStr {
-			if esc {
-				esc = false
-			} else if b == b'\\' {
-				esc = true
-			} else if b == b'"' {
-				inStr = false
-			}
-		} else {
-			if b == b'"' {
-				inStr = true
-			} else if b == b'/' && i + 1 < line.Len() && line.ByteAt(i + 1) == b'/' {
-				return line.Slice(0, i)
-			}
+	match bridge_core.ExtractBridgeModelFromJson(snapshotJson, ProfileForOptions(opts), bridge_core.BridgeLimits.Default()) {
+		.Ok(m) => {
+			var model = m
+			ValidateOptions(opts, var model.diagnostics)
+			.Ok(model)
 		}
-		i += 1
+		.Err(e) => .Err(e)
 	}
-	line
-}
-
-fun UnquoteSimple(s: String) -> String {
-	let t = s.Trim()
-	if t.Len() >= 2 && t.ByteAt(0) == b'"' && t.ByteAt(t.Len() - 1) == b'"' {
-		return t.Slice(1, t.Len() - 1)
-	}
-	t
-}
-
-fun SplitTopLevelCommas(s: String) -> List[String] {
-	let out: List[String] = []
-	var dBrk = 0
-	var dPar = 0
-	var inStr = false
-	var start = 0
-	var i = 0
-	for i < s.Len() {
-		let b = s.ByteAt(i)
-		if inStr {
-			if b == b'"' {
-				inStr = false
-			}
-		} else {
-			if b == b'"' {
-				inStr = true
-			} else if b == b'[' {
-				dBrk += 1
-			} else if b == b']' && dBrk > 0 {
-				dBrk -= 1
-			} else if b == b'(' {
-				dPar += 1
-			} else if b == b')' && dPar > 0 {
-				dPar -= 1
-			} else if b == b',' && dBrk == 0 && dPar == 0 {
-				let piece = s.Slice(start, i).Trim()
-				if piece.Len() > 0 {
-					out.Push(piece)
-				}
-				start = i + 1
-			}
-		}
-		i += 1
-	}
-	let tail = s.Slice(start, s.Len()).Trim()
-	if tail.Len() > 0 {
-		out.Push(tail)
-	}
-	out
-}
-
-fun ParseAttrLine(rawLine: String, lineNum: I64) -> ?gen.AttrInfo {
-	let t = rawLine.Trim()
-	if !t.StartsWith("@") { return .None }
-	let rest = t.Slice(1, t.Len()).Trim()
-	var openIdx = -1
-	var i = 0
-	for i < rest.Len() {
-		if rest.ByteAt(i) == b'(' {
-			openIdx = i
-			break
-		}
-		i += 1
-	}
-	if openIdx < 0 {
-		return .Some(gen.AttrInfo{
-			name: rest
-			modAlias: ""
-			line: lineNum
-			args: []
-		})
-	}
-	let name = rest.Slice(0, openIdx).Trim()
-	var closeIdx = rest.Len() - 1
-	for closeIdx > openIdx && rest.ByteAt(closeIdx) != b')' {
-		closeIdx -= 1
-	}
-	let inner = if closeIdx > openIdx { rest.Slice(openIdx + 1, closeIdx) } else { "" }
-	let args: List[gen.AttrArgInfo] = []
-	for item in SplitTopLevelCommas(inner) {
-		var colonIdx = -1
-		var inStr = false
-		var j = 0
-		for j < item.Len() {
-			let b = item.ByteAt(j)
-			if b == b'"' {
-				inStr = !inStr
-			} else if b == b':' && !inStr {
-				colonIdx = j
-				break
-			}
-			j += 1
-		}
-		if colonIdx > 0 {
-			args.Push(gen.AttrArgInfo{
-				name: item.Slice(0, colonIdx).Trim()
-				value: UnquoteSimple(item.Slice(colonIdx + 1, item.Len()))
-			})
-		} else {
-			args.Push(gen.AttrArgInfo{ name: ""; value: UnquoteSimple(item) })
-		}
-	}
-	.Some(gen.AttrInfo{
-		name: name
-		modAlias: ""
-		line: lineNum
-		args: args
-	})
-}
-
-fun FindByte(s: String, target: U8) -> I64 {
-	var i = 0
-	for i < s.Len() {
-		if s.ByteAt(i) == target { return i }
-		i += 1
-	}
-	-1
 }
 
 /// Parses `@Export`, `@ReprC`, `@Serialize`, and `@IosExport` declarations directly from Lin source text
 /// and extracts a validated `BridgeModel`.
 pub fun ExtractModelFromSource(fileName: String, src: String, opts: Options) -> BridgeModel {
-	let structs: List[gen.StructInfo] = []
-	let enums: List[gen.EnumInfo] = []
-	let funcs: List[gen.FuncInfo] = []
-
-	let lines = src.Replace("\r\n", "\n").Split("\n")
-	var pendingAttrs: List[gen.AttrInfo] = []
-	var li = 0
-	for li < lines.Len() {
-		let lineNum = li + 1
-		let cleaned = StripLineComment(lines[li]).Trim()
-		if cleaned.Len() == 0 {
-			li += 1
-			continue
-		}
-		if cleaned.StartsWith("@") {
-			if let .Some(ai) = ParseAttrLine(cleaned, lineNum) {
-				pendingAttrs.Push(ai)
-			}
-			li += 1
-			continue
-		}
-
-		if cleaned.StartsWith("pub struct ") || cleaned.StartsWith("struct ") {
-			let isPub = cleaned.StartsWith("pub ")
-			let afterKw = if isPub { cleaned.Slice(11, cleaned.Len()).Trim() } else { cleaned.Slice(7, cleaned.Len()).Trim() }
-			let braceIdx = FindByte(afterKw, b'{')
-			let rawName = (if braceIdx >= 0 { afterKw.Slice(0, braceIdx) } else { afterKw }).Trim()
-			let fields: List[gen.FieldInfo] = []
-			var fldAttrs: List[gen.AttrInfo] = []
-			if braceIdx >= 0 && !afterKw.Contains("}") {
-				li += 1
-				for li < lines.Len() {
-					let fl = StripLineComment(lines[li]).Trim()
-					if fl == "}" { break }
-					if fl.Len() == 0 {
-						li += 1
-						continue
-					}
-					if fl.StartsWith("@") {
-						if let .Some(fa) = ParseAttrLine(fl, li + 1) {
-							fldAttrs.Push(fa)
-						}
-						li += 1
-						continue
-					}
-					var decl = fl
-					var fVis: gen.Visibility = .Private
-					if decl.StartsWith("pub ") {
-						fVis = .Pub
-						decl = decl.Slice(4, decl.Len()).Trim()
-					}
-					var fIsLet = false
-					if decl.StartsWith("let ") {
-						fIsLet = true
-						decl = decl.Slice(4, decl.Len()).Trim()
-					}
-					let cIdx = FindByte(decl, b':')
-					if cIdx > 0 {
-						let fName = decl.Slice(0, cIdx).Trim()
-						var fType = decl.Slice(cIdx + 1, decl.Len()).Trim()
-						let eqIdx = FindByte(fType, b'=')
-						if eqIdx > 0 {
-							fType = fType.Slice(0, eqIdx).Trim()
-						}
-						fields.Push(gen.FieldInfo{
-							name: fName
-							line: li + 1
-							typ: fType
-							resolvedType: fType
-							vis: fVis
-							isLet: fIsLet
-							attrs: fldAttrs
-						})
-					}
-					fldAttrs = []
-					li += 1
-				}
-			}
-			structs.Push(gen.StructInfo{
-				name: rawName
-				modAlias: ""
-				file: fileName
-				line: lineNum
-				vis: if isPub { gen.Visibility.Pub } else { gen.Visibility.Private }
-				attrs: pendingAttrs
-				typeParams: []
-				fields: fields
-			})
-			pendingAttrs = []
-			li += 1
-			continue
-		}
-
-		if cleaned.StartsWith("pub enum") || cleaned.StartsWith("enum") {
-			let isPub = cleaned.StartsWith("pub ")
-			var rest = if isPub { cleaned.Slice(8, cleaned.Len()).Trim() } else { cleaned.Slice(4, cleaned.Len()).Trim() }
-			var baseType = ""
-			if rest.StartsWith("(") {
-				let closeP = FindByte(rest, b')')
-				if closeP > 1 {
-					baseType = rest.Slice(1, closeP).Trim()
-					rest = rest.Slice(closeP + 1, rest.Len()).Trim()
-				}
-			}
-			let braceIdx = FindByte(rest, b'{')
-			let enumName = (if braceIdx >= 0 { rest.Slice(0, braceIdx) } else { rest }).Trim()
-			let variants: List[gen.EnumVariantInfo] = []
-			if braceIdx >= 0 && !rest.Contains("}") {
-				li += 1
-				for li < lines.Len() {
-					let vl = StripLineComment(lines[li]).Trim()
-					if vl == "}" { break }
-					if vl.Len() > 0 {
-						let openP = FindByte(vl, b'(')
-						if openP > 0 {
-							variants.Push(gen.EnumVariantInfo{ name: vl.Slice(0, openP).Trim(); payloadTypes: ["payload"] })
-						} else {
-							let eqIdx = FindByte(vl, b'=')
-							let vName = (if eqIdx > 0 { vl.Slice(0, eqIdx) } else { vl }).Trim()
-							if vName.Len() > 0 {
-								variants.Push(gen.EnumVariantInfo{ name: vName; payloadTypes: [] })
-							}
-						}
-					}
-					li += 1
-				}
-			}
-			enums.Push(gen.EnumInfo{
-				name: enumName
-				modAlias: ""
-				file: fileName
-				line: lineNum
-				vis: if isPub { gen.Visibility.Pub } else { gen.Visibility.Private }
-				attrs: pendingAttrs
-				typeParams: []
-				baseType: baseType
-				variants: variants
-			})
-			pendingAttrs = []
-			li += 1
-			continue
-		}
-
-		if cleaned.StartsWith("pub fun ") || cleaned.StartsWith("fun ") {
-			let isPub = cleaned.StartsWith("pub ")
-			let afterKw = if isPub { cleaned.Slice(8, cleaned.Len()).Trim() } else { cleaned.Slice(4, cleaned.Len()).Trim() }
-			let openP = FindByte(afterKw, b'(')
-			if openP > 0 {
-				let fnName = afterKw.Slice(0, openP).Trim()
-				var closeP = openP + 1
-				var depth = 1
-				for closeP < afterKw.Len() && depth > 0 {
-					let ch = afterKw.ByteAt(closeP)
-					if ch == b'(' {
-						depth += 1
-					} else if ch == b')' {
-						depth -= 1
-						if depth == 0 { break }
-					}
-					closeP += 1
-				}
-				let paramsRaw = afterKw.Slice(openP + 1, closeP)
-				let params: List[gen.ParamInfo] = []
-				for pr in SplitTopLevelCommas(paramsRaw) {
-					var pDecl = pr.Trim()
-					var pIsVar = false
-					if pDecl.StartsWith("var ") {
-						pIsVar = true
-						pDecl = pDecl.Slice(4, pDecl.Len()).Trim()
-					}
-					let cIdx = FindByte(pDecl, b':')
-					if cIdx > 0 {
-						let pName = pDecl.Slice(0, cIdx).Trim()
-						let pType = pDecl.Slice(cIdx + 1, pDecl.Len()).Trim()
-						params.Push(gen.ParamInfo{
-							name: pName
-							typ: pType
-							resolvedType: pType
-							isVar: pIsVar
-							isSelf: false
-							isVariadic: false
-						})
-					}
-				}
-				var retType = "Unit"
-				let tail = afterKw.Slice(closeP + 1, afterKw.Len()).Trim()
-				if tail.StartsWith("->") {
-					var rt = tail.Slice(2, tail.Len()).Trim()
-					let braceIdx = FindByte(rt, b'{')
-					if braceIdx >= 0 {
-						rt = rt.Slice(0, braceIdx).Trim()
-					}
-					if rt.Len() > 0 {
-						retType = rt
-					}
-				}
-				funcs.Push(gen.FuncInfo{
-					owner: ""
-					traitName: ""
-					name: fnName
-					modAlias: ""
-					file: fileName
-					line: lineNum
-					vis: if isPub { gen.Visibility.Pub } else { gen.Visibility.Private }
-					attrs: pendingAttrs
-					typeParams: []
-					params: params
-					retType: retType
-					resolvedRetType: retType
-				})
-			}
-			pendingAttrs = []
-			li += 1
-			continue
-		}
-
-		pendingAttrs = []
-		li += 1
-	}
-
-	let snap = gen.Snapshot{
-		schemaVersion: 1
-		projectDir: "."
-		modules: []
-		structs: structs
-		enums: enums
-		functions: funcs
-	}
-	ExtractModel(snap, opts)
+	var model = bridge_core.ExtractBridgeModelFromSource(fileName, src, ProfileForOptions(opts), bridge_core.BridgeLimits.Default())
+	ValidateOptions(opts, var model.diagnostics)
+	model
 }
