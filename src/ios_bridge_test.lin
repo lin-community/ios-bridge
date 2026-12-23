@@ -1069,7 +1069,7 @@ fun TestFfiSafeValidationConsistentWithSem043(t: ^testing.Test) {
 		}
 	}
 	let all = joined.Build()
-	t.Assert(semCount >= 7, "expected SEM043 for 2 @ReprC fields and 5 invalid @Export functions, got " + I64ToString(semCount))
+	t.Assert(semCount >= 7, "expected SEM043 for 2 @ReprC fields and 5 invalid @Export functions, got " + semCount.ToString())
 	t.Assert(all.Contains("@ReprC struct \"BadReprC\" field \"label\" type \"String\" is not FFI-safe"))
 	t.Assert(all.Contains("@ReprC struct \"BadReprC\" field \"data\" type \"List[U8]\" is not FFI-safe"))
 	t.Assert(all.Contains("@Export function \"BadStr\" parameter type \"String\" is not FFI-safe"))

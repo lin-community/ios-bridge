@@ -455,7 +455,7 @@ pub fun GenerateHeader(model: BridgeModel, opts: Options) -> String {
 		var vi = 0
 		for vr in en.variants {
 			let comma = if vi + 1 < en.variants.Len() { "," } else { "" }
-			sb.Append("    " + en.swiftName + "_" + vr.name + " = " + I64ToString(vr.rawValue) + comma + "\n")
+			sb.Append("    " + en.swiftName + "_" + vr.name + " = " + vr.rawValue.ToString() + comma + "\n")
 			vi += 1
 		}
 		sb.Append("};\n\n")
@@ -509,7 +509,7 @@ fun RenderSwiftEnum(en: BridgeEnum, opts: Options) -> String {
 	let sendable = if opts.emitSendable { ", Sendable" } else { "" }
 	sb.Append("public enum " + en.swiftName + ": " + rawT + sendable + ", Equatable, CaseIterable {\n")
 	for vr in en.variants {
-		sb.Append("    case " + EscapeSwiftIdent(vr.swiftName) + " = " + I64ToString(vr.rawValue) + "\n")
+		sb.Append("    case " + EscapeSwiftIdent(vr.swiftName) + " = " + vr.rawValue.ToString() + "\n")
 	}
 	sb.Append("}\n")
 	sb.Build()
