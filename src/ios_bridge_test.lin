@@ -669,6 +669,13 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 		"""
 
 	t.Assert(fs.WriteText(appDir + "/lin.toml", tomlSrc).Ok() != .None)
+	let lockSrc = pkgDir + "/lin.lock"
+	if fs.Exists(lockSrc) {
+		let lockContent = fs.ReadText(lockSrc).Ok() ?? ""
+		if lockContent != "" {
+			t.Assert(fs.WriteText(appDir + "/lin.lock", lockContent).Ok() != .None)
+		}
+	}
 	t.Assert(fs.WriteText(appDir + "/bridge_gen.lin", genEntry).Ok() != .None)
 	t.Assert(fs.WriteText(appDir + "/src/lib.lin", libSrc).Ok() != .None)
 
