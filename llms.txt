@@ -14,7 +14,7 @@
 - **Machine-Readable CLI**: `lin check --format json`, `lin build --format json`, `lin test --format json`, `lin inspect --format json`, `lin targets --format json`, `lin doc --format llms`, `lin mcp`.
 
 ## Module `src`
-Deterministic iOS C umbrella header (`<Module>.h`), Clang `module.modulemap`,
+Shared iOS codegen formatting, keyword escaping, deterministic sorting,
 - `pub fun IsSwiftKeyword(ident: String) -> Bool` — Returns `true` if `ident` is a Swift reserved keyword requiring backtick escaping.
 - `pub fun EscapeSwiftIdent(ident: String) -> String` — Escapes Swift reserved keywords with backticks (e.g. `default` -> `` `default` ``, `class` -> `` `class` ``).
 - `pub fun GenerateHeader(model: BridgeModel, opts: Options) -> String` — Generates a Clang/Swift-compatible C umbrella header (`<Module>.h`) with nullability annotations.

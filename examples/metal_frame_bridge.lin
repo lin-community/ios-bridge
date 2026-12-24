@@ -1,0 +1,74 @@
+// WORKAROUND(lin): see LIN_ISSUES.md #ISSUE-081 (`import ios_bridge` fails with PKG009 for hyphenated package names in Lin 0.21.0); use `import src as ios_bridge`.
+import src as ios_bridge
+
+pub fun Main() -> I64 {
+	let src = """
+		@IosExport(doc: "Pixel format for Metal render targets.")
+		@ReprC
+		enum(I32) MetalPixelFormat {
+			Bgra8Unorm = 0
+			Rgba16Float = 1
+			Depth32Float = 2
+		}
+
+		@IosExport(doc: "Drawable viewport dimensions in pixels and backing scale factor.")
+		@ReprC
+		pub struct MetalViewport {
+			pub width: U32
+			pub height: U32
+			pub scale: F32
+		}
+
+		@IosExport(doc: "Per-frame descriptor passed from Swift MTKView into Lin.")
+		@ReprC
+		pub struct MetalFrameDesc {
+			pub frameIndex: U64
+			pub viewport: MetalViewport
+			pub format: MetalPixelFormat
+		}
+
+		@IosExport(doc: "Begins recording a Metal frame and returns the expected byte stride.")
+		@Export("lin_metal_frame_begin")
+		@NoGC
+		pub fun BeginFrame(desc: MetalFrameDesc) -> U64 {
+			let bpp = match desc.format {
+				.Bgra8Unorm => 4
+				.Rgba16Float => 8
+				.Depth32Float => 4
+			}
+			desc.viewport.width.ToU64() * bpp.ToU64()
+		}
+
+		@IosExport(doc: "Submits an encoded frame buffer to the native Metal renderer.")
+		@Export("lin_metal_frame_submit")
+		@NoGC
+		pub fun SubmitFrame(desc: MetalFrameDesc, pixels: *U8, byteLen: U64) -> I32 {
+			if byteLen == 0 { return -1 }
+			0
+		}
+
+		@IosExport(doc: "Returns the active pixel format for the current swapchain.")
+		@Export("lin_metal_frame_format")
+		@NoGC
+		pub fun CurrentFormat(desc: MetalFrameDesc) -> MetalPixelFormat {
+			desc.format
+		}
+		"""
+
+	let opts = ios_bridge.Options{ moduleName: "MetalFrameKit" }
+	let bundle = ios_bridge.GenerateFromSource("src/metal_frame.lin", src, opts)
+	if bundle.model.HasErrors() {
+		for d in bundle.model.diagnostics {
+			Println(d.file + ":" + d.line.ToString() + ": " + d.message)
+		}
+		return 1
+	}
+
+	Println("=== " + bundle.headerFileName + " ===")
+	Println(bundle.header)
+	Println("=== " + bundle.moduleMapFileName + " ===")
+	Println(bundle.moduleMap)
+	Println("=== " + bundle.swiftFileName + " ===")
+	Println(bundle.swift)
+	0
+}
