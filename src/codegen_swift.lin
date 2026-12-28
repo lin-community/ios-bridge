@@ -5,13 +5,23 @@ import std.strings
 // --- Idiomatic Swift Wrapper Generator (<Module>.swift) ---
 
 fun RenderSwiftEnum(en: BridgeEnum, opts: Options) -> String {
-	let sb = StringBuilder.New()
+	let sb = StringBuilder.WithCapacity(128 + en.variants.Len() * 32)
 	AppendSwiftDoc(sb, "", en.doc)
 	let rawT = SwiftRawTypeForEnum(en.baseType)
-	let sendable = if opts.emitSendable { ", Sendable" } else { "" }
-	sb.Append("public enum " + en.swiftName + ": " + rawT + sendable + ", Equatable, CaseIterable {\n")
+	sb.Append("public enum ")
+	sb.Append(en.swiftName)
+	sb.Append(": ")
+	sb.Append(rawT)
+	if opts.emitSendable {
+		sb.Append(", Sendable")
+	}
+	sb.Append(", Equatable, CaseIterable {\n")
 	for vr in en.variants {
-		sb.Append("    case " + EscapeSwiftIdent(vr.swiftName) + " = " + vr.rawValue.ToString() + "\n")
+		sb.Append("    case ")
+		sb.Append(EscapeSwiftIdent(vr.swiftName))
+		sb.Append(" = ")
+		sb.AppendI64(vr.rawValue)
+		sb.Append("\n")
 	}
 	sb.Append("}\n")
 	sb.Build()
@@ -28,28 +38,30 @@ fun StructHasRawPtrField(st: BridgeStruct) -> Bool {
 }
 
 fun RenderSwiftStruct(st: BridgeStruct, opts: Options, structs: List[BridgeStruct], enums: List[BridgeEnum]) -> String {
-	let sb = StringBuilder.New()
+	let sb = StringBuilder.WithCapacity(256 + st.fields.Len() * 96)
 	let ffiMod = opts.EffectiveFfiModuleName()
 	AppendSwiftDoc(sb, "", st.doc)
-	let sendable = if opts.emitSendable && !StructHasRawPtrField(st) {
-		"Sendable, "
-	} else {
-		""
+	sb.Append("public struct ")
+	sb.Append(st.swiftName)
+	sb.Append(": ")
+	if opts.emitSendable && !StructHasRawPtrField(st) {
+		sb.Append("Sendable, ")
 	}
-	let codable = if st.isSerialize && !StructHasRawPtrField(st) {
-		", Codable"
-	} else {
-		""
+	sb.Append("Equatable")
+	if st.isSerialize && !StructHasRawPtrField(st) {
+		sb.Append(", Codable")
 	}
-	sb.Append("public struct " + st.swiftName + ": " + sendable + "Equatable" + codable + " {\n")
+	sb.Append(" {\n")
 	for fld in st.fields {
-		let declKw = if fld.isLet {
-			"public let "
+		sb.Append(if fld.isLet {
+			"    public let "
 		} else {
-			"public var "
-		}
-		sb.Append("    " + declKw + EscapeSwiftIdent(fld.swiftName) + ": " +
-			SwiftFieldTypeForBridgeType(fld.typ, structs, enums) + "\n")
+			"    public var "
+		})
+		sb.Append(EscapeSwiftIdent(fld.swiftName))
+		sb.Append(": ")
+		sb.Append(SwiftFieldTypeForBridgeType(fld.typ, structs, enums))
+		sb.Append("\n")
 	}
 	sb.Append("\n    public init(")
 	var fi = 0
@@ -57,49 +69,82 @@ fun RenderSwiftStruct(st: BridgeStruct, opts: Options, structs: List[BridgeStruc
 		if fi > 0 {
 			sb.Append(", ")
 		}
-		sb.Append(EscapeSwiftIdent(fld.swiftName) + ": " + SwiftFieldTypeForBridgeType(fld.typ, structs, enums))
+		sb.Append(EscapeSwiftIdent(fld.swiftName))
+		sb.Append(": ")
+		sb.Append(SwiftFieldTypeForBridgeType(fld.typ, structs, enums))
 		fi += 1
 	}
 	sb.Append(") {\n")
 	for fld in st.fields {
 		let fIdent = EscapeSwiftIdent(fld.swiftName)
-		sb.Append("        self." + fIdent + " = " + fIdent + "\n")
+		sb.Append("        self.")
+		sb.Append(fIdent)
+		sb.Append(" = ")
+		sb.Append(fIdent)
+		sb.Append("\n")
 	}
 	sb.Append("    }\n")
 
 	if st.isReprC {
-		sb.Append("\n    internal func toC() -> " + ffiMod + "." + st.swiftName + " {\n")
-		sb.Append("        " + ffiMod + "." + st.swiftName + "(")
+		sb.Append("\n    internal func toC() -> ")
+		sb.Append(ffiMod)
+		sb.Append(".")
+		sb.Append(st.swiftName)
+		sb.Append(" {\n        ")
+		sb.Append(ffiMod)
+		sb.Append(".")
+		sb.Append(st.swiftName)
+		sb.Append("(")
 		var ci = 0
 		for fld in st.fields {
 			if ci > 0 {
 				sb.Append(", ")
 			}
 			let fIdent = EscapeSwiftIdent(fld.swiftName)
+			sb.Append(fld.name)
+			sb.Append(": self.")
+			sb.Append(fIdent)
 			match fld.typ {
-				.Enum(_) => sb.Append(fld.name + ": self." + fIdent + ".rawValue")
-				.Struct(_) => sb.Append(fld.name + ": self." + fIdent + ".toC()")
-				_ => sb.Append(fld.name + ": self." + fIdent)
+				.Enum(_) => sb.Append(".rawValue")
+				.Struct(_) => sb.Append(".toC()")
+				_ => {}
 			}
 			ci += 1
 		}
-		sb.Append(")\n")
-		sb.Append("    }\n")
+		sb.Append(")\n    }\n")
 
-		sb.Append("\n    internal init(cValue: " + ffiMod + "." + st.swiftName + ") {\n")
+		sb.Append("\n    internal init(cValue: ")
+		sb.Append(ffiMod)
+		sb.Append(".")
+		sb.Append(st.swiftName)
+		sb.Append(") {\n")
 		for fld in st.fields {
 			let fIdent = EscapeSwiftIdent(fld.swiftName)
+			sb.Append("        self.")
+			sb.Append(fIdent)
+			sb.Append(" = ")
 			match fld.typ {
 				.Enum(eName) => {
 					let swEnum = ResolveSwiftEnumName(enums, eName)
-					sb.Append("        self." + fIdent + " = " + swEnum + "(rawValue: cValue." +
-						fld.name + ") ?? " + swEnum + ".allCases[0]\n")
+					sb.Append(swEnum)
+					sb.Append("(rawValue: cValue.")
+					sb.Append(fld.name)
+					sb.Append(") ?? ")
+					sb.Append(swEnum)
+					sb.Append(".allCases[0]\n")
 				}
 				.Struct(sName) => {
 					let swStruct = ResolveSwiftStructName(structs, sName)
-					sb.Append("        self." + fIdent + " = " + swStruct + "(cValue: cValue." + fld.name + ")\n")
+					sb.Append(swStruct)
+					sb.Append("(cValue: cValue.")
+					sb.Append(fld.name)
+					sb.Append(")\n")
 				}
-				_ => sb.Append("        self." + fIdent + " = cValue." + fld.name + "\n")
+				_ => {
+					sb.Append("cValue.")
+					sb.Append(fld.name)
+					sb.Append("\n")
+				}
 			}
 		}
 		sb.Append("    }\n")
