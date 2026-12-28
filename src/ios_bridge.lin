@@ -47,18 +47,20 @@ pub fun GenerateFromSource(fileName: String, src: String, opts: Options) -> Gene
 	GenerateFromModel(model, opts)
 }
 
-/// Packages generated C header, modulemap, Swift wrapper, and source-mapped diagnostics into a `std.gen.GenOutput`.
+/// Packages generated C header, modulemap, Swift wrapper, and source-mapped diagnostics into a `std.gen.Output`.
 /// When `bundle.model.HasErrors()` is true, diagnostics are emitted and no output files are registered.
-pub fun BuildGenOutput(snap: gen.Snapshot, opts: Options) -> gen.GenOutput {
+pub fun BuildGenOutput(snap: gen.Snapshot, opts: Options) -> gen.Output {
 	let bundle = Generate(snap, opts)
-	var out = gen.GenOutput.New()
+	var out = gen.Output.New()
 	for d in bundle.model.diagnostics {
 		match d.severity {
 			.Error => out.Error(d.file, d.line, d.message)
 			.Warning => out.Warning(d.file, d.line, d.message)
 		}
 	}
-	if bundle.model.HasErrors() { return out }
+	if bundle.model.HasErrors() {
+		return out
+	}
 	out.AddFile(bundle.headerFileName, bundle.header)
 	out.AddFile(bundle.moduleMapFileName, bundle.moduleMap)
 	out.AddFile(bundle.swiftFileName, bundle.swift)
@@ -78,47 +80,56 @@ fun IosEmitProfile() -> bridge_core.EmitProfile {
 }
 
 fun IosCliBindings() -> List[bridge_core.CliBinding] {
-	[bridge_core.CliBinding{
-		key: "module"
-		flag: "--module"
-		envName: "LIN_IOS_MODULE"
-		kind: .StringValue
-	}, bridge_core.CliBinding{
-		key: "ffi_module"
-		flag: "--ffi-module"
-		envName: "LIN_IOS_FFI_MODULE"
-		kind: .StringValue
-	}, bridge_core.CliBinding{
-		key: "header_out"
-		flag: "--header-out"
-		envName: "LIN_IOS_HEADER"
-		kind: .StringValue
-	}, bridge_core.CliBinding{
-		key: "modulemap_out"
-		flag: "--modulemap-out"
-		envName: "LIN_IOS_MODULEMAP"
-		kind: .StringValue
-	}, bridge_core.CliBinding{
-		key: "swift_out"
-		flag: "--swift-out"
-		envName: "LIN_IOS_SWIFT"
-		kind: .StringValue
-	}, bridge_core.CliBinding{
-		key: "emit_sendable"
-		flag: ""
-		envName: "LIN_IOS_SENDABLE"
-		kind: .BoolValue
-	}, bridge_core.CliBinding{
-		key: "emit_sendable"
-		flag: "--no-sendable"
-		envName: ""
-		kind: .SetFalse
-	}, bridge_core.CliBinding{
-		key: "emit_banner"
-		flag: "--no-banner"
-		envName: ""
-		kind: .SetFalse
-	}]
+	[
+		bridge_core.CliBinding{
+			key: "module"
+			flag: "--module"
+			envName: "LIN_IOS_MODULE"
+			kind: .StringValue
+		},
+		bridge_core.CliBinding{
+			key: "ffi_module"
+			flag: "--ffi-module"
+			envName: "LIN_IOS_FFI_MODULE"
+			kind: .StringValue
+		},
+		bridge_core.CliBinding{
+			key: "header_out"
+			flag: "--header-out"
+			envName: "LIN_IOS_HEADER"
+			kind: .StringValue
+		},
+		bridge_core.CliBinding{
+			key: "modulemap_out"
+			flag: "--modulemap-out"
+			envName: "LIN_IOS_MODULEMAP"
+			kind: .StringValue
+		},
+		bridge_core.CliBinding{
+			key: "swift_out"
+			flag: "--swift-out"
+			envName: "LIN_IOS_SWIFT"
+			kind: .StringValue
+		},
+		bridge_core.CliBinding{
+			key: "emit_sendable"
+			flag: ""
+			envName: "LIN_IOS_SENDABLE"
+			kind: .BoolValue
+		},
+		bridge_core.CliBinding{
+			key: "emit_sendable"
+			flag: "--no-sendable"
+			envName: ""
+			kind: .SetFalse
+		},
+		bridge_core.CliBinding{
+			key: "emit_banner"
+			flag: "--no-banner"
+			envName: ""
+			kind: .SetFalse
+		},
+	]
 }
 
 fun ApplyScanToOptions(baseOpts: Options, scan: bridge_core.CliScan) -> Options {
@@ -147,10 +158,10 @@ fun ApplyScanToOptions(baseOpts: Options, scan: bridge_core.CliScan) -> Options 
 	opts
 }
 
-/// Executes the iOS bridge generator against an explicit `std.gen.GenInput` context,
+/// Executes the iOS bridge generator against an explicit `std.gen.Input` context,
 /// writing generated files, cleaning stale files, and emitting source-mapped diagnostics.
-pub fun RunInput(inp: gen.GenInput, opts: Options) -> I64 {
-	bridge_core.RunInputChecked(inp, IosEmitProfile(), (snap) => BuildGenOutput(snap, opts))
+pub fun RunInput(inp: gen.Input, opts: Options) -> I64 {
+	bridge_core.RunInputChecked(inp, IosEmitProfile(), snap => BuildGenOutput(snap, opts))
 }
 
 struct CliConfig {
@@ -171,7 +182,11 @@ fun ApplyEnvAndArgsOverrides(baseOpts: Options, args: List[String]) -> CliConfig
 /// Entrypoint helper for `lin.toml` `[[generators]]` (`phase = "sem"`) with custom default `Options`.
 /// Honors `LIN_GEN_*` compiler environment variables, `LIN_IOS_*` overrides, and standalone CLI flags.
 pub fun RunCliWithOptions(defaultOpts: Options) -> I64 {
-	bridge_core.RunGeneratorCli(IosCliBindings(), IosEmitProfile(), (snap, scan) => BuildGenOutput(snap, ApplyScanToOptions(defaultOpts, scan)))
+	bridge_core.RunGeneratorCli(
+		IosCliBindings(),
+		IosEmitProfile(),
+		(snap, scan) => BuildGenOutput(snap, ApplyScanToOptions(defaultOpts, scan)),
+	)
 }
 
 /// Standard `pub fun Main() -> I64 { ios_bridge.RunCli() }` entrypoint for `lin.toml` `[[generators]]`.

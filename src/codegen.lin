@@ -24,8 +24,12 @@ pub fun IsSwiftKeyword(ident: String) -> Bool {
 /// Escapes Swift reserved keywords with backticks (e.g. `default` -> `` `default` ``, `class` -> `` `class` ``).
 pub fun EscapeSwiftIdent(ident: String) -> String {
 	let t = ident.Trim()
-	if t.Len() == 0 { return "arg" }
-	if IsSwiftKeyword(t) { return "`" + t + "`" }
+	if t.Len() == 0 {
+		return "arg"
+	}
+	if IsSwiftKeyword(t) {
+		return "`" + t + "`"
+	}
 	t
 }
 
@@ -35,9 +39,9 @@ fun EscapeStringLiteral(s: String) -> String {
 	for i < s.Len() {
 		let b = s.ByteAt(i)
 		if b == b'"' {
-			sb.Append("\\\"")
+			sb.Append(#"\""#)
 		} else if b == b'\\' {
-			sb.Append("\\\\")
+			sb.Append(#"\\"#)
 		} else if b == b'\n' {
 			sb.Append("\\n")
 		} else if b == b'\r' {
@@ -85,7 +89,9 @@ fun HeaderGuardMacro(moduleName: String) -> String {
 
 fun AppendSwiftDoc(sb: StringBuilder, indent: String, doc: String) {
 	let clean = doc.Replace("\r\n", "\n").Replace("\r", "\n").Trim()
-	if clean.Len() == 0 { return }
+	if clean.Len() == 0 {
+		return
+	}
 	for ln in clean.Split("\n") {
 		let t = ln.Trim()
 		if t.Len() > 0 {
@@ -109,7 +115,7 @@ fun IndentStr(level: I64) -> String {
 // --- Deterministic Sorting ---
 
 fun CopyAndSortEnums(src: List[BridgeEnum]) -> List[BridgeEnum] {
-	var out: List[BridgeEnum] = []
+	let out: List[BridgeEnum] = []
 	for item in src {
 		out.Push(item)
 	}
@@ -128,7 +134,7 @@ fun CopyAndSortEnums(src: List[BridgeEnum]) -> List[BridgeEnum] {
 }
 
 fun CopyAndSortStructs(src: List[BridgeStruct]) -> List[BridgeStruct] {
-	var out: List[BridgeStruct] = []
+	let out: List[BridgeStruct] = []
 	for item in src {
 		out.Push(item)
 	}
@@ -147,7 +153,7 @@ fun CopyAndSortStructs(src: List[BridgeStruct]) -> List[BridgeStruct] {
 }
 
 fun CopyAndSortFuncs(src: List[BridgeFunc]) -> List[BridgeFunc] {
-	var out: List[BridgeFunc] = []
+	let out: List[BridgeFunc] = []
 	for item in src {
 		out.Push(item)
 	}
@@ -169,14 +175,18 @@ fun CopyAndSortFuncs(src: List[BridgeFunc]) -> List[BridgeFunc] {
 
 fun LookupStruct(structs: List[BridgeStruct], name: String) -> ?BridgeStruct {
 	for st in structs {
-		if st.swiftName == name || st.name == name { return .Some(st) }
+		if st.swiftName == name || st.name == name {
+			return .Some(st)
+		}
 	}
 	.None
 }
 
 fun LookupEnum(enums: List[BridgeEnum], name: String) -> ?BridgeEnum {
 	for en in enums {
-		if en.swiftName == name || en.name == name { return .Some(en) }
+		if en.swiftName == name || en.name == name {
+			return .Some(en)
+		}
 	}
 	.None
 }
@@ -281,7 +291,11 @@ fun LookupIosTypeSpec(bt: BridgeType, structs: List[BridgeStruct], enums: List[B
 		}
 		.Struct(name) => {
 			let swName = ResolveSwiftStructName(structs, name)
-			let swParam = if IsReprCStructName(structs, name) { swName } else { "Data" }
+			let swParam = if IsReprCStructName(structs, name) {
+				swName
+			} else {
+				"Data"
+			}
 			IosTypeSpec{ cScalar: swName; swiftParam: swParam; swiftField: swName }
 		}
 		.Unsupported(_) => IosTypeSpec{ cScalar: "void *_Nullable"; swiftParam: "Any"; swiftField: "Any" }

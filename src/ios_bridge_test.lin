@@ -29,8 +29,7 @@ fun SampleSumFn(a: I64, b: I64) -> I64 {
 }
 
 @IosSkip
-fun SampleHidden() {
-}
+fun SampleHidden() {}
 
 fun MakeAttr(name: String, args: List[gen.AttrArgInfo]) -> gen.AttrInfo {
 	gen.AttrInfo{
@@ -50,7 +49,8 @@ fun MakeNamedArg(name: String, val: String) -> gen.AttrArgInfo {
 }
 
 fun ReadU32LE(b: String, off: I64) -> I64 {
-	b.ByteAt(off) as I64 | b.ByteAt(off + 1) as I64 << 8 | b.ByteAt(off + 2) as I64 << 16 | b.ByteAt(off + 3) as I64 << 24
+	(b.ByteAt(off) as I64) | ((b.ByteAt(off + 1) as I64) << 8) |
+		((b.ByteAt(off + 2) as I64) << 16) | ((b.ByteAt(off + 3) as I64) << 24)
 }
 
 fun RunProcess(program: String, args: List[String]) -> process.Output {
@@ -66,28 +66,44 @@ fun FindLocalLinBinary() -> String {
 	let isWin = os.HostOs() == "windows"
 	let binName = if isWin { "lin.exe" } else { "lin" }
 	let envBin = os.Env("LIN_BIN").Trim()
-	if envBin.Len() > 0 && fs.Exists(envBin) { return envBin }
+	if envBin.Len() > 0 && fs.Exists(envBin) {
+		return envBin
+	}
 	let linHome = os.Env("LIN_HOME").Trim()
 	if linHome.Len() > 0 {
 		let toolchainBin = linHome + "/bin/" + binName
-		if fs.Exists(toolchainBin) { return toolchainBin }
+		if fs.Exists(toolchainBin) {
+			return toolchainBin
+		}
 		let p = linHome + "/.lin/bin/" + binName
-		if fs.Exists(p) { return p }
+		if fs.Exists(p) {
+			return p
+		}
 	}
-	if fs.Exists("./lin/.lin/bin/" + binName) { return "./lin/.lin/bin/" + binName }
+	if fs.Exists("./lin/.lin/bin/" + binName) {
+		return "./lin/.lin/bin/" + binName
+	}
 	if fs.Exists("../lin/.lin/bin/" + binName) {
 		return "../lin/.lin/bin/" + binName
 	}
-	let home = if isWin { os.Env("USERPROFILE").Trim() } else { os.Env("HOME").Trim() }
+	let home = if isWin {
+		os.Env("USERPROFILE").Trim()
+	} else {
+		os.Env("HOME").Trim()
+	}
 	if home.Len() > 0 {
 		let hp = home + "/.lin/bin/" + binName
-		if fs.Exists(hp) { return hp }
+		if fs.Exists(hp) {
+			return hp
+		}
 	}
 	""
 }
 
 fun FindLocalPkgDir() -> String {
-	if fs.Exists("./lin.toml") && fs.Exists("./src/ios_bridge.lin") { return "." }
+	if fs.Exists("./lin.toml") && fs.Exists("./src/ios_bridge.lin") {
+		return "."
+	}
 	if fs.Exists("./ios-bridge/lin.toml") && fs.Exists("./ios-bridge/src/ios_bridge.lin") {
 		return "./ios-bridge"
 	}
@@ -95,6 +111,24 @@ fun FindLocalPkgDir() -> String {
 }
 
 fun RelPathFromDir(fromDir: String, targetDir: String) -> String {
+	if fromDir.StartsWith("/") {
+		if targetDir.StartsWith("/") {
+			return targetDir
+		}
+		let cwd = match os.Cwd() {
+			.Ok(p) => p
+			.Err(_) => return targetDir
+		}
+		if targetDir == "." {
+			return cwd
+		}
+		let cleanTarget = if targetDir.StartsWith("./") {
+			targetDir.Slice(2, targetDir.Len())
+		} else {
+			targetDir
+		}
+		return cwd + "/" + cleanTarget
+	}
 	let sb = StringBuilder.New()
 	var segCount = 0
 	for seg in fromDir.Split("/") {
@@ -106,7 +140,11 @@ fun RelPathFromDir(fromDir: String, targetDir: String) -> String {
 			segCount += 1
 		}
 	}
-	let cleanTarget = if targetDir.StartsWith("./") { targetDir.Slice(2, targetDir.Len()) } else { targetDir }
+	let cleanTarget = if targetDir.StartsWith("./") {
+		targetDir.Slice(2, targetDir.Len())
+	} else {
+		targetDir
+	}
 	if cleanTarget != "" && cleanTarget != "." {
 		if segCount > 0 {
 			sb.Append("/")
@@ -158,25 +196,31 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		file: "src/math.lin"
 		line: 4
 		vis: .Pub
-		attrs: [MakeAttr("ReprC", []), MakeAttr("IosExport", [MakeNamedArg("doc", "2D coordinate.")])]
+		attrs: [
+			MakeAttr("ReprC", []),
+			MakeAttr("IosExport", [MakeNamedArg("doc", "2D coordinate.")]),
+		]
 		typeParams: []
-		fields: [gen.FieldInfo{
-			name: "x"
-			line: 5
-			typ: "F64"
-			resolvedType: "F64"
-			vis: .Pub
-			isLet: true
-			attrs: []
-		}, gen.FieldInfo{
-			name: "y"
-			line: 6
-			typ: "F64"
-			resolvedType: "F64"
-			vis: .Pub
-			isLet: true
-			attrs: []
-		}]
+		fields: [
+			gen.FieldInfo{
+				name: "x"
+				line: 5
+				typ: "F64"
+				resolvedType: "F64"
+				vis: .Pub
+				isLet: true
+				attrs: []
+			},
+			gen.FieldInfo{
+				name: "y"
+				line: 6
+				typ: "F64"
+				resolvedType: "F64"
+				vis: .Pub
+				isLet: true
+				attrs: []
+			},
+		]
 	}
 
 	let recordStruct = gen.StructInfo{
@@ -187,39 +231,44 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		vis: .Pub
 		attrs: [MakeAttr("Serialize", [])]
 		typeParams: []
-		fields: [gen.FieldInfo{
-			name: "id"
-			line: 13
-			typ: "I64"
-			resolvedType: "I64"
-			vis: .Pub
-			isLet: true
-			attrs: []
-		}, gen.FieldInfo{
-			name: "default"
-			line: 14
-			typ: "Bool"
-			resolvedType: "Bool"
-			vis: .Pub
-			isLet: false
-			attrs: []
-		}, gen.FieldInfo{
-			name: "name"
-			line: 15
-			typ: "String"
-			resolvedType: "String"
-			vis: .Pub
-			isLet: false
-			attrs: []
-		}, gen.FieldInfo{
-			name: "avatar"
-			line: 16
-			typ: "List[U8]"
-			resolvedType: "List[U8]"
-			vis: .Pub
-			isLet: false
-			attrs: []
-		}]
+		fields: [
+			gen.FieldInfo{
+				name: "id"
+				line: 13
+				typ: "I64"
+				resolvedType: "I64"
+				vis: .Pub
+				isLet: true
+				attrs: []
+			},
+			gen.FieldInfo{
+				name: "default"
+				line: 14
+				typ: "Bool"
+				resolvedType: "Bool"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+			gen.FieldInfo{
+				name: "name"
+				line: 15
+				typ: "String"
+				resolvedType: "String"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+			gen.FieldInfo{
+				name: "avatar"
+				line: 16
+				typ: "List[U8]"
+				resolvedType: "List[U8]"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+		]
 	}
 
 	let modeEnum = gen.EnumInfo{
@@ -231,7 +280,10 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		attrs: [MakeAttr("ReprC", [])]
 		typeParams: []
 		baseType: "I32"
-		variants: [gen.EnumVariantInfo{ name: "Default"; payloadTypes: [] }, gen.EnumVariantInfo{ name: "HighQuality"; payloadTypes: [] }]
+		variants: [
+			gen.EnumVariantInfo{ name: "Default"; payloadTypes: [] },
+			gen.EnumVariantInfo{ name: "HighQuality"; payloadTypes: [] },
+		]
 	}
 
 	let fnAdd = gen.FuncInfo{
@@ -244,21 +296,24 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_add_i64")])]
 		typeParams: []
-		params: [gen.ParamInfo{
-			name: "a"
-			typ: "I64"
-			resolvedType: "I64"
-			isVar: false
-			isSelf: false
-			isVariadic: false
-		}, gen.ParamInfo{
-			name: "b"
-			typ: "I64"
-			resolvedType: "I64"
-			isVar: false
-			isSelf: false
-			isVariadic: false
-		}]
+		params: [
+			gen.ParamInfo{
+				name: "a"
+				typ: "I64"
+				resolvedType: "I64"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+			gen.ParamInfo{
+				name: "b"
+				typ: "I64"
+				resolvedType: "I64"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+		]
 		retType: "I64"
 		resolvedRetType: "I64"
 	}
@@ -271,16 +326,24 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		file: "src/text.lin"
 		line: 40
 		vis: .Pub
-		attrs: [MakeAttr("Export", [MakePosArg("lin_greet")]), MakeAttr("IosExport", [MakeNamedArg("doc", "Computes a score."), MakeNamedArg("throwing", "true")])]
+		attrs: [
+			MakeAttr("Export", [MakePosArg("lin_greet")]),
+			MakeAttr(
+				"IosExport",
+				[MakeNamedArg("doc", "Computes a score."), MakeNamedArg("throwing", "true")],
+			),
+		]
 		typeParams: []
-		params: [gen.ParamInfo{
-			name: "class"
-			typ: "I64"
-			resolvedType: "I64"
-			isVar: false
-			isSelf: false
-			isVariadic: false
-		}]
+		params: [
+			gen.ParamInfo{
+				name: "class"
+				typ: "I64"
+				resolvedType: "I64"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+		]
 		retType: "I64"
 		resolvedRetType: "I64 ! String"
 	}
@@ -295,21 +358,24 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_scale_vec")])]
 		typeParams: []
-		params: [gen.ParamInfo{
-			name: "v"
-			typ: "Vec2"
-			resolvedType: "Vec2"
-			isVar: false
-			isSelf: false
-			isVariadic: false
-		}, gen.ParamInfo{
-			name: "mode"
-			typ: "RenderMode"
-			resolvedType: "RenderMode"
-			isVar: false
-			isSelf: false
-			isVariadic: false
-		}]
+		params: [
+			gen.ParamInfo{
+				name: "v"
+				typ: "Vec2"
+				resolvedType: "Vec2"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+			gen.ParamInfo{
+				name: "mode"
+				typ: "RenderMode"
+				resolvedType: "RenderMode"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+		]
 		retType: "Vec2"
 		resolvedRetType: "Vec2"
 	}
@@ -352,7 +418,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 	t.Assert(h.Contains("#include <stdint.h>"))
 	t.Assert(h.Contains("#include <stdbool.h>"))
 	t.Assert(h.Contains("#include <stddef.h>"))
-	t.Assert(h.Contains("extern \"C\" {"))
+	t.Assert(h.Contains(#"extern "C" {"#))
 	t.Assert(h.Contains("#define _Nonnull"))
 	t.Assert(h.Contains("#define _Nullable"))
 	t.Assert(h.Contains("typedef int32_t RenderMode;"))
@@ -365,7 +431,7 @@ fun TestHeaderModuleMapAndSwiftCodegenGoldens(t: ^testing.Test) {
 
 	// Verify Clang modulemap golden
 	let mm = bundle.moduleMap
-	t.Assert(mm.Contains("module AcmeCoreFFI {\n    header \"AcmeCore.h\"\n    export *\n}"))
+	t.Assert(mm.Contains(#"module AcmeCoreFFI {\#n    header "AcmeCore.h"\#n    export *\#n}"#))
 
 	// Verify Swift wrapper golden sections
 	let sw = bundle.swift
@@ -435,14 +501,16 @@ fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
 		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_bad_map")])]
 		typeParams: []
-		params: [gen.ParamInfo{
-			name: "cfg"
-			typ: "Map[String, String]"
-			resolvedType: "Map[String, String]"
-			isVar: false
-			isSelf: false
-			isVariadic: false
-		}]
+		params: [
+			gen.ParamInfo{
+				name: "cfg"
+				typ: "Map[String, String]"
+				resolvedType: "Map[String, String]"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+		]
 		retType: "Unit"
 		resolvedRetType: "Unit"
 	}
@@ -531,12 +599,12 @@ fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
 
 @Test
 fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
-	let sampleJson = "{\"schemaVersion\":1,\"projectDir\":\"ios_app\",\"modules\":[],\"structs\":[],\"enums\":[],\"functions\":[{\"owner\":\"\",\"traitName\":\"\",\"name\":\"IosAdd\",\"modAlias\":\"\",\"file\":\"src/lib.lin\",\"line\":4,\"vis\":\"pub\",\"attrs\":[{\"name\":\"Export\",\"modAlias\":\"\",\"line\":3,\"args\":[{\"name\":\"\",\"value\":\"lin_ios_add\"}]}],\"typeParams\":[],\"params\":[{\"name\":\"a\",\"type\":\"I64\",\"resolvedType\":\"I64\",\"isVar\":false,\"isSelf\":false,\"isVariadic\":false},{\"name\":\"b\",\"type\":\"I64\",\"resolvedType\":\"I64\",\"isVar\":false,\"isSelf\":false,\"isVariadic\":false}],\"retType\":\"I64\",\"resolvedRetType\":\"I64\"}]}"
+	let sampleJson = #"{"schemaVersion":1,"projectDir":"ios_app","modules":[],"structs":[],"enums":[],"functions":[{"owner":"","traitName":"","name":"IosAdd","modAlias":"","file":"src/lib.lin","line":4,"vis":"pub","attrs":[{"name":"Export","modAlias":"","line":3,"args":[{"name":"","value":"lin_ios_add"}]}],"typeParams":[],"params":[{"name":"a","type":"I64","resolvedType":"I64","isVar":false,"isSelf":false,"isVariadic":false},{"name":"b","type":"I64","resolvedType":"I64","isVar":false,"isSelf":false,"isVariadic":false}],"retType":"I64","resolvedRetType":"I64"}]}"#
 
 	let tmp = t.TempDir().Replace("\\", "/")
 	let outDir = tmp + "/ios_gen_out"
 	let diagPath = tmp + "/diag.txt"
-	let inp = gen.GenInput{
+	let inp = gen.Input{
 		phase: .Sem
 		projectDir: "."
 		outputDir: outDir
@@ -559,7 +627,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 	t.Assert(!fs.Exists(outDir + "/OldKit.swift"), "stale Swift file must be removed")
 
 	// Empty snapshot fails with diagnostic
-	let badInp = gen.GenInput{
+	let badInp = gen.Input{
 		phase: .Sem
 		projectDir: "."
 		outputDir: outDir
@@ -574,7 +642,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 	// IB-1 regression: RunInput with model validation errors must not write files to outputDir
 	let errOutDir = tmp + "/ios_err_out"
 	let errDiagPath = tmp + "/ios_err_diag.txt"
-	let errModelInp = gen.GenInput{
+	let errModelInp = gen.Input{
 		phase: .Sem
 		projectDir: "."
 		outputDir: errOutDir
@@ -592,7 +660,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 	let fileBlockingDir = tmp + "/not_a_directory"
 	t.Assert(fs.WriteText(fileBlockingDir, "blocker").Ok() != .None)
 	let writeFailDiag = tmp + "/ios_write_fail_diag.txt"
-	let writeFailInp = gen.GenInput{
+	let writeFailInp = gen.Input{
 		phase: .Sem
 		projectDir: "."
 		outputDir: fileBlockingDir
@@ -607,7 +675,12 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 	t.Assert(writeFailMsg.Contains("existing file"), "write failure diagnostic must be human-readable")
 
 	// CLI flag overrides
-	let cfg = ApplyEnvAndArgsOverrides(Options.Default(), ["gen", "--module", "CryptoKitLin", "--ffi-module", "CryptoLinC", "--header-out", "inc/CryptoKitLin.h", "--modulemap-out", "inc/module.modulemap", "--swift-out", "src/CryptoKitLin.swift", "--no-sendable", "--no-banner", "--snapshot", "snap.json", "--out-dir", "out"])
+	let cfg = ApplyEnvAndArgsOverrides(Options.Default(), [
+		"gen", "--module", "CryptoKitLin", "--ffi-module", "CryptoLinC", "--header-out",
+		"inc/CryptoKitLin.h", "--modulemap-out", "inc/module.modulemap", "--swift-out",
+		"src/CryptoKitLin.swift", "--no-sendable", "--no-banner", "--snapshot", "snap.json",
+		"--out-dir", "out",
+	])
 	t.Equal(cfg.opts.EffectiveModuleName(), "CryptoKitLin")
 	t.Equal(cfg.opts.EffectiveFfiModuleName(), "CryptoLinC")
 	t.Equal(cfg.opts.EffectiveHeaderFileName(), "inc/CryptoKitLin.h")
@@ -647,7 +720,10 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 		phase = "sem"
 		entry = "bridge_gen.lin"
 		output = "generated/ios"
-		""".Replace("__PKG_DIR__", relPkg)
+		""".Replace(
+		"__PKG_DIR__",
+		relPkg,
+	)
 
 	let genEntry = """
 		import ios_bridge
@@ -693,7 +769,10 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 
 	// 2. Cross-compile a real iOS device static archive via `lin build --target aarch64-ios --static`
 	let iosA = tmp + "/libdemo_ios.a"
-	let buildIosOut = RunProcess(linBin, ["build", appDir + "/src/lib.lin", "--target", "aarch64-ios", "--static", "-o", iosA])
+	let buildIosOut = RunProcess(
+		linBin,
+		["build", appDir + "/src/lib.lin", "--target", "aarch64-ios", "--static", "-o", iosA],
+	)
 	t.Equal(buildIosOut.status, 0, "lin build --target aarch64-ios --static must succeed:\n" + buildIosOut.stderr)
 
 	let ia = fs.ReadText(iosA).Ok() ?? ""
@@ -703,7 +782,10 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 
 	// 3. Cross-compile iOS Simulator static archive (`aarch64-iossim --static`)
 	let simA = tmp + "/libdemo_iossim.a"
-	let buildSimOut = RunProcess(linBin, ["build", appDir + "/src/lib.lin", "--target", "aarch64-iossim", "--static", "-o", simA])
+	let buildSimOut = RunProcess(
+		linBin,
+		["build", appDir + "/src/lib.lin", "--target", "aarch64-iossim", "--static", "-o", simA],
+	)
 	t.Equal(buildSimOut.status, 0, "lin build --target aarch64-iossim --static must succeed:\n" + buildSimOut.stderr)
 	let sa = fs.ReadText(simA).Ok() ?? ""
 	t.Assert(sa.StartsWith("!<arch>\n"), "iOS simulator .a must have ar magic")
@@ -711,7 +793,10 @@ fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
 
 	// 4. Cross-compile iOS shared dylib (`aarch64-ios --shared`) and verify Mach-O 64 + PLATFORM_IOS (2)
 	let iosDylib = tmp + "/libdemo_ios.dylib"
-	let buildDylibOut = RunProcess(linBin, ["build", appDir + "/src/lib.lin", "--target", "aarch64-ios", "--shared", "-o", iosDylib])
+	let buildDylibOut = RunProcess(
+		linBin,
+		["build", appDir + "/src/lib.lin", "--target", "aarch64-ios", "--shared", "-o", iosDylib],
+	)
 	t.Equal(buildDylibOut.status, 0, "lin build --target aarch64-ios --shared must succeed:\n" + buildDylibOut.stderr)
 	let ib = fs.ReadText(iosDylib).Ok() ?? ""
 	t.Equal(ReadU32LE(ib, 0) & 0xFFFFFFFF, 0xFEEDFACF) // MH_MAGIC_64
@@ -804,10 +889,10 @@ fun TestEmptyInterfaceKeywordsOptionalsCallbacksAndFfiDiagnostics(t: ^testing.Te
 		if d.message.Contains("duplicate exported iOS struct name") {
 			sawDupStruct = true
 		}
-		if d.message.Contains("\"?I64\"") {
+		if d.message.Contains(#""?I64""#) {
 			sawOptParam = true
 		}
-		if d.message.Contains("\"?String\"") {
+		if d.message.Contains(#""?String""#) {
 			sawOptRet = true
 		}
 		if d.message.Contains("Func(I64)") {
@@ -942,7 +1027,7 @@ fun TestNestedReprCRenamedTypesGoldens(t: ^testing.Test) {
 	t.Assert(sw.Contains("var c_s = s.toC()"))
 	t.Assert(sw.Contains("withUnsafePointer(to: &c_s)"))
 	t.Assert(sw.Contains("public static func nextMode(m: RenamedMode) throws -> RenamedMode"))
-	t.Assert(sw.Contains("throw GeomSwiftKitError.invalidEnumValue(\"RenamedMode\", Int64(raw))"))
+	t.Assert(sw.Contains(#"throw GeomSwiftKitError.invalidEnumValue("RenamedMode", Int64(raw))"#))
 }
 
 @Test
@@ -984,21 +1069,24 @@ fun TestCodegenResolvesSwiftNameFromProgrammaticModel(t: ^testing.Test) {
 		doc: ""
 		file: "src/model.lin"
 		line: 3
-		fields: [BridgeField{
-			name: "p"
-			swiftName: "p"
-			typ: .Struct("Point")
-			rawType: "Point"
-			isLet: false
-			line: 4
-		}, BridgeField{
-			name: "m"
-			swiftName: "m"
-			typ: .Enum("Mode")
-			rawType: "Mode"
-			isLet: false
-			line: 5
-		}]
+		fields: [
+			BridgeField{
+				name: "p"
+				swiftName: "p"
+				typ: .Struct("Point")
+				rawType: "Point"
+				isLet: false
+				line: 4
+			},
+			BridgeField{
+				name: "m"
+				swiftName: "m"
+				typ: .Enum("Mode")
+				rawType: "Mode"
+				isLet: false
+				line: 5
+			},
+		]
 	})
 	let bundle = GenerateFromModel(model, Options{ moduleName: "ModelKit" })
 	t.Assert(bundle.header.Contains("""
@@ -1065,7 +1153,7 @@ fun TestFfiSafeValidationConsistentWithSem043(t: ^testing.Test) {
 	t.Assert(bundle.model.HasErrors(), "non-FFI-safe @Export/@ReprC types must produce diagnostics")
 
 	var semCount = 0
-	var joined = StringBuilder.New()
+	let joined = StringBuilder.New()
 	for d in bundle.model.diagnostics {
 		joined.Append(d.message + "\n")
 		if d.message.Contains("SEM043") {
@@ -1076,14 +1164,17 @@ fun TestFfiSafeValidationConsistentWithSem043(t: ^testing.Test) {
 		}
 	}
 	let all = joined.Build()
-	t.Assert(semCount >= 7, "expected SEM043 for 2 @ReprC fields and 5 invalid @Export functions, got " + semCount.ToString())
-	t.Assert(all.Contains("@ReprC struct \"BadReprC\" field \"label\" type \"String\" is not FFI-safe"))
-	t.Assert(all.Contains("@ReprC struct \"BadReprC\" field \"data\" type \"List[U8]\" is not FFI-safe"))
-	t.Assert(all.Contains("@Export function \"BadStr\" parameter type \"String\" is not FFI-safe"))
-	t.Assert(all.Contains("@Export function \"BadBytes\" parameter type \"List[U8]\" is not FFI-safe"))
-	t.Assert(all.Contains("@Export function \"BadRet\" return type \"String\" is not FFI-safe"))
-	t.Assert(all.Contains("@Export function \"BadStruct\" parameter type \"NotReprC\" is not FFI-safe"))
-	t.Assert(all.Contains("@Export function \"BadEnum\" parameter type \"FreeMode\" is not FFI-safe"))
+	t.Assert(
+		semCount >= 7,
+		"expected SEM043 for 2 @ReprC fields and 5 invalid @Export functions, got " + semCount.ToString(),
+	)
+	t.Assert(all.Contains(#"@ReprC struct "BadReprC" field "label" type "String" is not FFI-safe"#))
+	t.Assert(all.Contains(#"@ReprC struct "BadReprC" field "data" type "List[U8]" is not FFI-safe"#))
+	t.Assert(all.Contains(#"@Export function "BadStr" parameter type "String" is not FFI-safe"#))
+	t.Assert(all.Contains(#"@Export function "BadBytes" parameter type "List[U8]" is not FFI-safe"#))
+	t.Assert(all.Contains(#"@Export function "BadRet" return type "String" is not FFI-safe"#))
+	t.Assert(all.Contains(#"@Export function "BadStruct" parameter type "NotReprC" is not FFI-safe"#))
+	t.Assert(all.Contains(#"@Export function "BadEnum" parameter type "FreeMode" is not FFI-safe"#))
 }
 
 @Test
@@ -1167,13 +1258,13 @@ fun TestRecursiveByValueStructRejected(t: ^testing.Test) {
 	var sawMutualB = false
 	var sawSafe = false
 	for d in model.diagnostics {
-		if d.message.Contains("recursive by-value struct field \"Node.next\"") {
+		if d.message.Contains(#"recursive by-value struct field "Node.next""#) {
 			sawDirect = true
 		}
-		if d.message.Contains("recursive by-value struct field \"CycleA.b\"") {
+		if d.message.Contains(#"recursive by-value struct field "CycleA.b""#) {
 			sawMutualA = true
 		}
-		if d.message.Contains("recursive by-value struct field \"CycleB.a\"") {
+		if d.message.Contains(#"recursive by-value struct field "CycleB.a""#) {
 			sawMutualB = true
 		}
 		if d.message.Contains("SafeNode") {
@@ -1203,8 +1294,8 @@ fun BenchIosBridgeCodegen(b: ^testing.Bench) {
 		"""
 	let model = ExtractModelFromSource("src/bench.lin", src, Options{ moduleName: "BenchKit" })
 	let opts = Options{ moduleName: "BenchKit" }
-	b.Iter(() => {
+	b.Iter { =>
 		let out = GenerateFromModel(model, opts)
 		b.Keep(out.swift.Len() + out.header.Len())
-	})
+	}
 }

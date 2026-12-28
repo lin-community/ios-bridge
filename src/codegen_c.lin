@@ -9,7 +9,11 @@ fun RenderHeaderFuncProto(fn: BridgeFunc, structs: List[BridgeStruct], enums: Li
 	let retC = match fn.retType {
 		.String => "const char *_Nullable"
 		.Bytes => "const uint8_t *_Nullable"
-		.Struct(name) => if IsReprCStructName(structs, name) { ResolveSwiftStructName(structs, name) } else { "const uint8_t *_Nullable" }
+		.Struct(name) => if IsReprCStructName(structs, name) {
+			ResolveSwiftStructName(structs, name)
+		} else {
+			"const uint8_t *_Nullable"
+		}
 		_ => CTypeForScalar(fn.retType, structs, enums)
 	}
 	sb.Append(retC + " " + fn.cSymbol + "(")
@@ -62,7 +66,9 @@ fun StructDependsOn(st: BridgeStruct, dep: BridgeStruct) -> Bool {
 	for fld in st.fields {
 		match fld.typ {
 			.Struct(name) => {
-				if name == dep.swiftName || name == dep.name { return true }
+				if name == dep.swiftName || name == dep.name {
+					return true
+				}
 			}
 			_ => {}
 		}
@@ -137,7 +143,7 @@ pub fun GenerateHeader(model: BridgeModel, opts: Options) -> String {
 	sb.Append("#ifndef _Nonnull\n#define _Nonnull\n#endif\n")
 	sb.Append("#ifndef _Nullable\n#define _Nullable\n#endif\n")
 	sb.Append("#endif\n\n")
-	sb.Append("#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n")
+	sb.Append(#"#ifdef __cplusplus\#nextern "C" {\#n#endif\#n\#n"#)
 
 	for en in enums {
 		sb.Append("typedef " + CBaseTypeForEnum(en.baseType) + " " + en.swiftName + ";\n")

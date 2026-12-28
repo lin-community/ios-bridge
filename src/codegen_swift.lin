@@ -31,12 +31,25 @@ fun RenderSwiftStruct(st: BridgeStruct, opts: Options, structs: List[BridgeStruc
 	let sb = StringBuilder.New()
 	let ffiMod = opts.EffectiveFfiModuleName()
 	AppendSwiftDoc(sb, "", st.doc)
-	let sendable = if opts.emitSendable && !StructHasRawPtrField(st) { "Sendable, " } else { "" }
-	let codable = if st.isSerialize && !StructHasRawPtrField(st) { ", Codable" } else { "" }
+	let sendable = if opts.emitSendable && !StructHasRawPtrField(st) {
+		"Sendable, "
+	} else {
+		""
+	}
+	let codable = if st.isSerialize && !StructHasRawPtrField(st) {
+		", Codable"
+	} else {
+		""
+	}
 	sb.Append("public struct " + st.swiftName + ": " + sendable + "Equatable" + codable + " {\n")
 	for fld in st.fields {
-		let declKw = if fld.isLet { "public let " } else { "public var " }
-		sb.Append("    " + declKw + EscapeSwiftIdent(fld.swiftName) + ": " + SwiftFieldTypeForBridgeType(fld.typ, structs, enums) + "\n")
+		let declKw = if fld.isLet {
+			"public let "
+		} else {
+			"public var "
+		}
+		sb.Append("    " + declKw + EscapeSwiftIdent(fld.swiftName) + ": " +
+			SwiftFieldTypeForBridgeType(fld.typ, structs, enums) + "\n")
 	}
 	sb.Append("\n    public init(")
 	var fi = 0
@@ -79,7 +92,8 @@ fun RenderSwiftStruct(st: BridgeStruct, opts: Options, structs: List[BridgeStruc
 			match fld.typ {
 				.Enum(eName) => {
 					let swEnum = ResolveSwiftEnumName(enums, eName)
-					sb.Append("        self." + fIdent + " = " + swEnum + "(rawValue: cValue." + fld.name + ") ?? " + swEnum + ".allCases[0]\n")
+					sb.Append("        self." + fIdent + " = " + swEnum + "(rawValue: cValue." +
+						fld.name + ") ?? " + swEnum + ".allCases[0]\n")
 				}
 				.Struct(sName) => {
 					let swStruct = ResolveSwiftStructName(structs, sName)
@@ -95,14 +109,25 @@ fun RenderSwiftStruct(st: BridgeStruct, opts: Options, structs: List[BridgeStruc
 }
 
 fun FuncNeedsThrows(fn: BridgeFunc) -> Bool {
-	if fn.isThrowing { return true }
+	if fn.isThrowing {
+		return true
+	}
 	match fn.retType {
 		.Enum(_) => true
 		_ => false
 	}
 }
 
-fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent: I64, callArgs: List[String], opts: Options, structs: List[BridgeStruct], enums: List[BridgeEnum]) {
+fun RenderSwiftCallBody(
+	sb: StringBuilder,
+	fn: BridgeFunc,
+	paramIdx: I64,
+	indent: I64,
+	callArgs: List[String],
+	opts: Options,
+	structs: List[BridgeStruct],
+	enums: List[BridgeEnum],
+) {
 	let ind = IndentStr(indent)
 	let modName = opts.EffectiveModuleName()
 	let ffiMod = opts.EffectiveFfiModuleName()
@@ -129,7 +154,8 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 			}
 			.Bytes => {
 				sb.Append(ind + "return " + tryKw + pSwift + ".withUnsafeBytes { " + p.name + "Raw in\n")
-				sb.Append(IndentStr(indent + 1) + "let " + p.name + "Ptr = " + p.name + "Raw.bindMemory(to: UInt8.self).baseAddress\n")
+				sb.Append(IndentStr(indent + 1) + "let " + p.name + "Ptr = " + p.name +
+					"Raw.bindMemory(to: UInt8.self).baseAddress\n")
 				let nextArgs: List[String] = []
 				for a in callArgs {
 					nextArgs.Push(a)
@@ -154,7 +180,8 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 					return
 				} else {
 					sb.Append(ind + "return " + tryKw + pSwift + ".withUnsafeBytes { " + p.name + "Raw in\n")
-					sb.Append(IndentStr(indent + 1) + "let " + p.name + "Ptr = " + p.name + "Raw.bindMemory(to: UInt8.self).baseAddress\n")
+					sb.Append(IndentStr(indent + 1) + "let " + p.name + "Ptr = " + p.name +
+						"Raw.bindMemory(to: UInt8.self).baseAddress\n")
 					let nextArgs: List[String] = []
 					for a in callArgs {
 						nextArgs.Push(a)
@@ -230,7 +257,7 @@ fun RenderSwiftCallBody(sb: StringBuilder, fn: BridgeFunc, paramIdx: I64, indent
 				sb.Append(ind + "}\n")
 				sb.Append(ind + "return String(cString: ptr)\n")
 			} else {
-				sb.Append(ind + "guard let ptr = raw else { return \"\" }\n")
+				sb.Append(ind + #"guard let ptr = raw else { return "" }\#n"#)
 				sb.Append(ind + "return String(cString: ptr)\n")
 			}
 		}

@@ -74,35 +74,45 @@ def Options {
 	/// Returns the effective Swift module name (e.g. `"LinBridge"`).
 	pub fun EffectiveModuleName(self) -> String {
 		let m = self.moduleName.Trim()
-		if m.Len() > 0 { return m }
+		if m.Len() > 0 {
+			return m
+		}
 		"LinBridge"
 	}
 
 	/// Returns the effective Clang FFI module name (e.g. `"LinBridgeFFI"`).
 	pub fun EffectiveFfiModuleName(self) -> String {
 		let f = self.ffiModuleName.Trim()
-		if f.Len() > 0 { return f }
+		if f.Len() > 0 {
+			return f
+		}
 		self.EffectiveModuleName() + "FFI"
 	}
 
 	/// Returns the effective C header filename (e.g. `"LinBridge.h"`).
 	pub fun EffectiveHeaderFileName(self) -> String {
 		let custom = self.headerOutFile.Trim()
-		if custom.Len() > 0 { return custom }
+		if custom.Len() > 0 {
+			return custom
+		}
 		self.EffectiveModuleName() + ".h"
 	}
 
 	/// Returns the effective Clang modulemap filename (defaults to `"module.modulemap"`).
 	pub fun EffectiveModuleMapFileName(self) -> String {
 		let custom = self.moduleMapOutFile.Trim()
-		if custom.Len() > 0 { return custom }
+		if custom.Len() > 0 {
+			return custom
+		}
 		"module.modulemap"
 	}
 
 	/// Returns the effective Swift wrapper filename (e.g. `"LinBridge.swift"`).
 	pub fun EffectiveSwiftFileName(self) -> String {
 		let custom = self.swiftOutFile.Trim()
-		if custom.Len() > 0 { return custom }
+		if custom.Len() > 0 {
+			return custom
+		}
 		self.EffectiveModuleName() + ".swift"
 	}
 }
@@ -116,9 +126,9 @@ fun ProfileForOptions(opts: Options) -> bridge_core.BridgeProfile {
 	profile
 }
 
-fun ValidateOptions(opts: Options, var diagnostics: List[gen.GenDiagnostic]) {
+fun ValidateOptions(opts: Options, var diagnostics: List[gen.Diagnostic]) {
 	if !bridge_core.IsValidCSymbol(opts.EffectiveModuleName()) {
-		diagnostics.Push(gen.GenDiagnostic{
+		diagnostics.Push(gen.Diagnostic{
 			severity: .Error
 			file: "lin.toml"
 			line: 1
@@ -126,7 +136,7 @@ fun ValidateOptions(opts: Options, var diagnostics: List[gen.GenDiagnostic]) {
 		})
 	}
 	if !bridge_core.IsValidCSymbol(opts.EffectiveFfiModuleName()) {
-		diagnostics.Push(gen.GenDiagnostic{
+		diagnostics.Push(gen.Diagnostic{
 			severity: .Error
 			file: "lin.toml"
 			line: 1
@@ -141,7 +151,12 @@ pub fun ToCamelCase(raw: String) -> String {
 }
 
 /// Parses a Lin type string into a typed `BridgeType`, resolving known exported structs and enums.
-pub fun ParseBridgeType(linType: String, knownStructs: Set[String], knownEnums: Set[String], aliasMap: Map[String, String]) -> BridgeType {
+pub fun ParseBridgeType(
+	linType: String,
+	knownStructs: Set[String],
+	knownEnums: Set[String],
+	aliasMap: Map[String, String],
+) -> BridgeType {
 	bridge_core.ParseBridgeType(linType, knownStructs, knownEnums, aliasMap)
 }
 
@@ -173,7 +188,12 @@ pub fun ExtractModelFromJson(snapshotJson: String, opts: Options) -> Result[Brid
 /// Parses `@Export`, `@ReprC`, `@Serialize`, and `@IosExport` declarations directly from Lin source text
 /// and extracts a validated `BridgeModel`.
 pub fun ExtractModelFromSource(fileName: String, src: String, opts: Options) -> BridgeModel {
-	var model = bridge_core.ExtractBridgeModelFromSource(fileName, src, ProfileForOptions(opts), bridge_core.BridgeLimits.Default())
+	var model = bridge_core.ExtractBridgeModelFromSource(
+		fileName,
+		src,
+		ProfileForOptions(opts),
+		bridge_core.BridgeLimits.Default(),
+	)
 	ValidateOptions(opts, var model.diagnostics)
 	model
 }
