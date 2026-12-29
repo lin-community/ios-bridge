@@ -1,8 +1,8 @@
 # ios-bridge
 
-Pure-Lin, zero-dependency `std.gen` iOS C umbrella header (`<Module>.h`), Clang `module.modulemap`, and idiomatic Swift wrapper (`<Module>.swift`) generator with a SwiftPM & XCFramework starter template.
+English | [简体中文](README.zh-CN.md)
 
-基于 `std.gen` 的纯 Lin iOS C 头文件、Clang `module.modulemap` 与 Swift 桥接代码生成器，附带 SwiftPM 与 XCFramework 工程模板。
+Pure-Lin, zero-dependency `std.gen` iOS C umbrella header (`<Module>.h`), Clang `module.modulemap`, and idiomatic Swift wrapper (`<Module>.swift`) generator with a SwiftPM & XCFramework starter template.
 
 ## Features
 
@@ -18,6 +18,9 @@ Pure-Lin, zero-dependency `std.gen` iOS C umbrella header (`<Module>.h`), Clang 
   - `import Foundation` and `import <Module>FFI`.
   - Swift `Sendable` + `Equatable` structs (`Codable` for `@Serialize`, `toC()` / `init(cValue:)` for `@ReprC`), `CaseIterable` integer-backed enums, backtick keyword escaping (`` `default` ``, `` `class` ``, `` `in` ``, etc.).
   - Typed `<Module>Error` throwing wrappers (`throws`), `@ReprC` `toC()` / `init(cValue:)` bridging (including nested structs), and deterministic C typedef ordering for nested dependencies.
+- **Async callbacks & Swift Concurrency (`@IosExport(async = true)` / `@IosCallback`)**:
+  - C header emits callback typedefs (`<sym>_cb`), async entry points (`<sym>_async`), and event register/unregister pairs (`LinBridge_register_<event>_cb` / `LinBridge_unregister_<event>_cb`).
+  - Swift wrapper emits `async throws` functions backed by `withCheckedThrowingContinuation` with balanced `Unmanaged` ownership (`takeRetainedValue()`), a `Subscription` cancellation handle, and `AsyncStream<T>` event streams.
 - **SwiftPM & XCFramework Starter Template (`templates/ios/`)**:
   - `Package.swift` (`.binaryTarget` `.xcframework` + Swift wrapper target) and `build-xcframework.sh` (cross-compiling `aarch64-ios` + `aarch64-iossim` via `lin build --static` and packaging with `xcodebuild -create-xcframework`).
 
@@ -25,9 +28,11 @@ Pure-Lin, zero-dependency `std.gen` iOS C umbrella header (`<Module>.h`), Clang 
 
 ## Installation
 
+Requires Lin `>= 0.22.0`.
+
 ```toml
 [dependencies]
-"lin-community/ios-bridge" = "0.1.4"
+"lin-community/ios-bridge" = "0.1.8"
 ```
 
 ```bash
@@ -45,7 +50,7 @@ version = "0.1.0"
 entry = "src"
 
 [dependencies]
-"lin-community/ios-bridge" = "0.1.4"
+"lin-community/ios-bridge" = "0.1.8"
 
 [[generators]]
 name = "ios_swift"
@@ -80,7 +85,7 @@ lin build . --target aarch64-iossim --static -o .lin/ios-build/iossim-arm64/libl
 
 See `templates/ios/` (`Package.swift`, `build-xcframework.sh`) for packaging the static libraries + generated `<Module>.h` + `module.modulemap` into a SwiftPM-ready `.xcframework`.
 
-> **Note**: Lin 0.20.0 natively supports `aarch64-ios` and `aarch64-iossim` static archives and dylibs; the E2E suite (`TestEndToEndStdGenAndIosStaticArchiveCrossCompile`) asserts the generated `std.gen` bridge, `lin build --target aarch64-ios --static` archive (`!<arch>`, BSD `__.SYMDEF`, exported symbols), simulator static archive, and iOS Mach-O dylib platform metadata, and CI cross-compiles the iOS static archive on every host. `x86_64-iossim` is not supported by the arm64-only native backend (`BE009`), so `build-xcframework.sh` defaults to `INCLUDE_X86_64_SIM=auto` and automatically invokes `lipo` once `x86_64-iossim` becomes available.
+> **Note**: Lin `>= 0.22.0` natively supports `aarch64-ios` and `aarch64-iossim` static archives and dylibs; the E2E suite (`TestEndToEndStdGenAndIosStaticArchiveCrossCompile`) asserts the generated `std.gen` bridge, `lin build --target aarch64-ios --static` archive (`!<arch>`, BSD `__.SYMDEF`, exported symbols), simulator static archive, and iOS Mach-O dylib platform metadata, and CI cross-compiles the iOS static archive on every host. `x86_64-iossim` is not supported by the arm64-only native backend (`BE009`), so `build-xcframework.sh` defaults to `INCLUDE_X86_64_SIM=auto` and automatically invokes `lipo` once `x86_64-iossim` becomes available.
 
 ## Programmatic API
 

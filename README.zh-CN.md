@@ -1,5 +1,7 @@
 # ios-bridge
 
+[English](README.md) | 简体中文
+
 基于 `std.gen` 的纯 Lin 零依赖 iOS C 伞形头文件（`<Module>.h`）、Clang `module.modulemap` 与地道 Swift 封装（`<Module>.swift`）代码生成器，附带 SwiftPM 与 XCFramework 入门工程模板。
 
 ## 功能特性
@@ -16,6 +18,9 @@
   - 导入 `Foundation` 与 `<Module>FFI`。
   - 生成 Swift `Sendable` + `Equatable` 结构体（`@Serialize` 附带 `Codable`，`@ReprC` 附带 `toC()` / `init(cValue:)`）、基于整数的 `CaseIterable` 枚举及反引号关键字转义（`` `default` ``、`` `class` ``、`` `in` `` 等）。
   - 生成强类型 `<Module>Error` 抛出式包装（`throws`）、`@ReprC` 的 `toC()` / `init(cValue:)` 桥接（含嵌套结构体），以及面向嵌套依赖的确定性 C typedef 排序。
+- **异步回调与 Swift 并发（`@IosExport(async = true)` / `@IosCallback`）**：
+  - C 头文件生成回调类型定义（`<sym>_cb`）、异步入口（`<sym>_async`）以及事件注册/注销对（`LinBridge_register_<event>_cb` / `LinBridge_unregister_<event>_cb`）。
+  - Swift 封装生成基于 `withCheckedThrowingContinuation` 的 `async throws` 函数（配平 `Unmanaged` 引用计数 `takeRetainedValue()`）、`Subscription` 取消句柄与 `AsyncStream<T>` 事件流。
 - **SwiftPM 与 XCFramework 入门模板（`templates/ios/`）**：
   - 提供 `Package.swift`（`.binaryTarget` `.xcframework` + Swift 封装目标）与 `build-xcframework.sh`（通过 `lin build --static` 交叉编译 `aarch64-ios` + `aarch64-iossim` 并使用 `xcodebuild -create-xcframework` 打包）。
 
@@ -23,10 +28,14 @@
 
 ## 安装
 
-使用 Lin 包管理器添加依赖并拉取：
+需要 Lin `>= 0.22.0`。
+
+```toml
+[dependencies]
+"lin-community/ios-bridge" = "0.1.8"
+```
 
 ```bash
-lin add lin-community/ios-bridge
 lin fetch
 ```
 
