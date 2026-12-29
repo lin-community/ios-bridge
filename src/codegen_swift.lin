@@ -420,6 +420,300 @@ pub fun GenerateSwift(model: BridgeModel, opts: Options) -> String {
 		let emptyArgs: List[String] = []
 		RenderSwiftCallBody(sb, fn, 0, 2, emptyArgs, opts, structs, enums)
 		sb.Append("    }\n")
+
+		if opts.emitAsyncWrappers && fn.isAsync {
+			let swName = EscapeSwiftIdent(fn.swiftName)
+			let retSw = SwiftTypeForBridgeType(fn.retType, structs, enums)
+			let isVoid = match fn.retType {
+				.Unit => true
+				_ => false
+			}
+			let isThrows = fn.isThrowing
+			let contFn = if isThrows {
+				"withCheckedThrowingContinuation"
+			} else {
+				"withCheckedContinuation"
+			}
+			let contErrType = if isThrows { ", Error" } else { "" }
+			let boxType = "CheckedContinuation<" + (if isVoid { "Void" } else { retSw }) + contErrType + ">"
+			sb.Append("\n    public static func " + swName + "Async(")
+			var api = 0
+			for p in fn.params {
+				if api > 0 {
+					sb.Append(", ")
+				}
+				sb.Append(EscapeSwiftIdent(p.swiftName) + ": " + SwiftTypeForBridgeType(p.typ, structs, enums))
+				api += 1
+			}
+			sb.Append(") async")
+			if isThrows {
+				sb.Append(" throws")
+			}
+			if isVoid {
+				sb.Append(" {\n")
+			} else {
+				sb.Append(" -> " + retSw + " {\n")
+			}
+			sb.Append("        final class _Box: @unchecked Sendable {\n")
+			sb.Append("            let continuation: " + boxType + "\n")
+			sb.Append("            init(_ c: " + boxType + ") { self.continuation = c }\n")
+			sb.Append("        }\n")
+			let retPrefix = if isVoid {
+				"        "
+			} else {
+				"        return "
+			}
+			sb.Append(retPrefix + (if isThrows { "try " } else { "" }) + "await " + contFn + " { continuation in\n")
+			sb.Append("            let box = _Box(continuation)\n")
+			sb.Append("            let ctx = Unmanaged.passRetained(box).toOpaque()\n")
+			// Emit C async call forwarding args + callback + ctx; callback releases box via takeRetainedValue().
+			let cCbArgs: List[String] = []
+			cCbArgs.Push("ctx")
+			match fn.retType {
+				.Unit => {}
+				.String => cCbArgs.Push("rawRes")
+				.Bytes => {
+					cCbArgs.Push("rawRes")
+					cCbArgs.Push("rawLen")
+				}
+				.Struct(name) => {
+					if IsReprCStructName(structs, name) {
+						cCbArgs.Push("rawRes")
+					} else {
+						cCbArgs.Push("rawRes")
+						cCbArgs.Push("rawLen")
+					}
+				}
+				_ => cCbArgs.Push("rawRes")
+			}
+			cCbArgs.Push("rawErr")
+			sb.Append("            let cb: " + ffiMod + "." + fn.cSymbol + "_cb = { " + JoinStrings(cCbArgs, ", ") + " in\n")
+			sb.Append("                guard let ctxPtr = ctx else { return }\n")
+			sb.Append("                let holder = Unmanaged<_Box>.fromOpaque(ctxPtr).takeRetainedValue()\n")
+			if isThrows {
+				sb.Append("                if let errPtr = rawErr {\n")
+				sb.Append("                    holder.continuation.resume(throwing: " + modName +
+					"Error.ffiError(String(cString: errPtr)))\n")
+				sb.Append("                    return\n")
+				sb.Append("                }\n")
+			}
+			match fn.retType {
+				.Unit => sb.Append("                holder.continuation.resume(returning: ())\n")
+				.String => {
+					sb.Append("                if let ptr = rawRes {\n")
+					sb.Append("                    holder.continuation.resume(returning: String(cString: ptr))\n")
+					sb.Append("                } else {\n")
+					if isThrows {
+						sb.Append("                    holder.continuation.resume(throwing: " + modName +
+							"Error.nullPointer(\"" + EscapeStringLiteral(fn.cSymbol) + "\"))\n")
+					} else {
+						sb.Append(#"                    holder.continuation.resume(returning: "")\#n"#)
+					}
+					sb.Append("                }\n")
+				}
+				.Bytes => {
+					sb.Append("                if let ptr = rawRes, rawLen > 0 {\n")
+					sb.Append("                    holder.continuation.resume(returning: Data(bytes: ptr, count: Int(rawLen)))\n")
+					sb.Append("                } else {\n")
+					sb.Append("                    holder.continuation.resume(returning: Data())\n")
+					sb.Append("                }\n")
+				}
+				.Struct(name) => {
+					if IsReprCStructName(structs, name) {
+						let swStruct = ResolveSwiftStructName(structs, name)
+						sb.Append("                holder.continuation.resume(returning: " + swStruct + "(cValue: rawRes))\n")
+					} else {
+						sb.Append("                if let ptr = rawRes, rawLen > 0 {\n")
+						sb.Append("                    holder.continuation.resume(returning: Data(bytes: ptr, count: Int(rawLen)))\n")
+						sb.Append("                } else {\n")
+						sb.Append("                    holder.continuation.resume(returning: Data())\n")
+						sb.Append("                }\n")
+					}
+				}
+				.Enum(eName) => {
+					let swEnum = ResolveSwiftEnumName(enums, eName)
+					sb.Append("                if let v = " + swEnum + "(rawValue: rawRes) {\n")
+					sb.Append("                    holder.continuation.resume(returning: v)\n")
+					sb.Append("                } else {\n")
+					if isThrows {
+						sb.Append("                    holder.continuation.resume(throwing: " + modName +
+							"Error.invalidEnumValue(\"" + EscapeStringLiteral(swEnum) +
+							"\", Int64(rawRes)))\n")
+					} else {
+						sb.Append("                    holder.continuation.resume(returning: " + swEnum + ".allCases[0])\n")
+					}
+					sb.Append("                }\n")
+				}
+				_ => sb.Append("                holder.continuation.resume(returning: rawRes)\n")
+			}
+			sb.Append("            }\n")
+			let asyncArgs: List[String] = []
+			for p in fn.params {
+				let pSw = EscapeSwiftIdent(p.swiftName)
+				match p.typ {
+					.Enum(_) => asyncArgs.Push(pSw + ".rawValue")
+					_ => asyncArgs.Push(pSw)
+				}
+			}
+			asyncArgs.Push("cb")
+			asyncArgs.Push("ctx")
+			var hasPtrMarshal = false
+			for p in fn.params {
+				match p.typ {
+					.String | .Bytes | .Struct(_) => {
+						hasPtrMarshal = true
+					}
+					_ => {}
+				}
+			}
+			if !hasPtrMarshal {
+				sb.Append("            " + ffiMod + "." + fn.cSymbol + "_async(" + JoinStrings(asyncArgs, ", ") + ")\n")
+			} else {
+				// Marshal pointer/string/bytes parameters safely across the C call.
+				let mArgs: List[String] = []
+				var closeCount: I64 = 0
+				for p in fn.params {
+					let pSw = EscapeSwiftIdent(p.swiftName)
+					match p.typ {
+						.String => {
+							sb.Append("            " + pSw + ".utf8CString.withUnsafeBufferPointer { " + p.name + "Buf in\n")
+							mArgs.Push(p.name + "Buf.baseAddress!")
+							mArgs.Push("Int64(max(0, " + p.name + "Buf.count - 1))")
+							closeCount += 1
+						}
+						.Bytes => {
+							sb.Append("            " + pSw + ".withUnsafeBytes { " + p.name + "Raw in\n")
+							mArgs.Push(p.name + "Raw.bindMemory(to: UInt8.self).baseAddress")
+							mArgs.Push("Int64(" + pSw + ".count)")
+							closeCount += 1
+						}
+						.Struct(sName) => {
+							if IsReprCStructName(structs, sName) {
+								sb.Append("            var c_" + p.name + " = " + pSw + ".toC()\n")
+								sb.Append("            withUnsafePointer(to: &c_" + p.name + ") { " + p.name + "Ptr in\n")
+								mArgs.Push(p.name + "Ptr")
+								closeCount += 1
+							} else {
+								sb.Append("            " + pSw + ".withUnsafeBytes { " + p.name + "Raw in\n")
+								mArgs.Push(p.name + "Raw.bindMemory(to: UInt8.self).baseAddress")
+								mArgs.Push("Int64(" + pSw + ".count)")
+								closeCount += 1
+							}
+						}
+						.Enum(_) => mArgs.Push(pSw + ".rawValue")
+						_ => mArgs.Push(pSw)
+					}
+				}
+				mArgs.Push("cb")
+				mArgs.Push("ctx")
+				sb.Append("            " + ffiMod + "." + fn.cSymbol + "_async(" + JoinStrings(mArgs, ", ") + ")\n")
+				var ci: I64 = 0
+				for ci < closeCount {
+					sb.Append("            }\n")
+					ci += 1
+				}
+			}
+			sb.Append("        }\n")
+			sb.Append("    }\n")
+		}
+	}
+
+	if opts.emitAsyncWrappers {
+		var hasAnyCb = false
+		for fn in funcs {
+			if fn.isCallback || fn.callbackEvent.Len() > 0 {
+				hasAnyCb = true
+				break
+			}
+		}
+		if hasAnyCb {
+			sb.Append("\n    public final class Subscription: @unchecked Sendable {\n")
+			sb.Append("        private var cancelled = false\n")
+			sb.Append("        private let onCancel: () -> Void\n")
+			sb.Append("        public init(_ onCancel: @escaping () -> Void) { self.onCancel = onCancel }\n")
+			sb.Append("        public func cancel() {\n")
+			sb.Append("            if !cancelled {\n")
+			sb.Append("                cancelled = true\n")
+			sb.Append("                onCancel()\n")
+			sb.Append("            }\n")
+			sb.Append("        }\n")
+			sb.Append("        deinit { cancel() }\n")
+			sb.Append("    }\n")
+
+			for fn in funcs {
+				if fn.isCallback || fn.callbackEvent.Len() > 0 {
+					let evName = if fn.callbackEvent.Len() > 0 {
+						fn.callbackEvent
+					} else {
+						fn.linName
+					}
+					let paramTypes: List[String] = []
+					for p in fn.params {
+						paramTypes.Push(SwiftTypeForBridgeType(p.typ, structs, enums))
+					}
+					let cbSig = "(" + JoinStrings(paramTypes, ", ") + ") -> Void"
+					let cbParams: List[String] = ["ctx"]
+					let fwdArgs: List[String] = []
+					for p in fn.params {
+						match p.typ {
+							.String => {
+								cbParams.Push(p.name + "Ptr")
+								cbParams.Push(p.name + "Len")
+								fwdArgs.Push(p.name + #"Ptr.map { String(cString: $0) } ?? """#)
+							}
+							.Bytes => {
+								cbParams.Push(p.name + "Ptr")
+								cbParams.Push(p.name + "Len")
+								fwdArgs.Push("(" + p.name + "Ptr != nil && " + p.name +
+									"Len > 0) ? Data(bytes: " + p.name + "Ptr!, count: Int(" +
+									p.name + "Len)) : Data()")
+							}
+							.Enum(eName) => {
+								let swEnum = ResolveSwiftEnumName(enums, eName)
+								cbParams.Push(p.name)
+								fwdArgs.Push(swEnum + "(rawValue: " + p.name + ") ?? " + swEnum + ".allCases[0]")
+							}
+							_ => {
+								cbParams.Push(p.name)
+								fwdArgs.Push(p.name)
+							}
+						}
+					}
+					let boxName = "_CbBox_" + evName
+					sb.Append("\n    public static func observe_" + evName + "(_ handler: @escaping " +
+						cbSig + ") -> Subscription {\n")
+					sb.Append("        final class " + boxName + ": @unchecked Sendable {\n")
+					sb.Append("            let handler: " + cbSig + "\n")
+					sb.Append("            init(_ h: @escaping " + cbSig + ") { self.handler = h }\n")
+					sb.Append("        }\n")
+					sb.Append("        let box = " + boxName + "(handler)\n")
+					sb.Append("        let ctx = Unmanaged.passRetained(box).toOpaque()\n")
+					sb.Append("        let token = " + ffiMod + "." + modName + "_register_" + evName +
+						"_cb({ " + JoinStrings(cbParams, ", ") + " in\n")
+					sb.Append("            guard let ctxPtr = ctx else { return }\n")
+					sb.Append("            let h = Unmanaged<" + boxName + ">.fromOpaque(ctxPtr).takeUnretainedValue()\n")
+					sb.Append("            h.handler(" + JoinStrings(fwdArgs, ", ") + ")\n")
+					sb.Append("        }, ctx)\n")
+					sb.Append("        return Subscription {\n")
+					sb.Append("            " + ffiMod + "." + modName + "_unregister_" + evName + "_cb(token)\n")
+					sb.Append("            Unmanaged<" + boxName + ">.fromOpaque(ctx).release()\n")
+					sb.Append("        }\n")
+					sb.Append("    }\n")
+
+					if paramTypes.Len() == 1 {
+						let elemType = paramTypes[0]
+						sb.Append("\n    public static func events_" + evName + "() -> AsyncStream<" + elemType + "> {\n")
+						sb.Append("        AsyncStream { continuation in\n")
+						sb.Append("            let sub = observe_" + evName + " { value in\n")
+						sb.Append("                continuation.yield(value)\n")
+						sb.Append("            }\n")
+						sb.Append("            continuation.onTermination = { _ in sub.cancel() }\n")
+						sb.Append("        }\n")
+						sb.Append("    }\n")
+					}
+				}
+			}
+		}
 	}
 	sb.Append("}\n")
 	sb.Build()

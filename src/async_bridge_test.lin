@@ -1,0 +1,32 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+@Test
+fun TestIosAsyncAndCallbackCodegen(t: ^testing.Test) {
+	let src = """
+		@IosExport(async = true, throwing = true)
+		@Export(symbol = "lin_fetch_item")
+		pub fun FetchItem(id: I64) -> I64 {
+			id
+		}
+
+		@IosCallback(event = "progress")
+		@Export(symbol = "lin_on_progress")
+		pub fun OnProgress(pct: I32) -> Unit {}
+		"""
+	let bundle = GenerateFromSource("ios_async.lin", src, Options.Default())
+	t.Assert(!bundle.model.HasErrors(), "valid iOS async + callback must pass")
+	t.Assert(bundle.header.Contains("typedef void (*lin_fetch_item_cb)("), "C async callback typedef")
+	t.Assert(bundle.header.Contains("void lin_fetch_item_async("), "C async entry point")
+	t.Assert(bundle.header.Contains("LinBridge_register_progress_cb("), "C event register")
+	t.Assert(bundle.header.Contains("LinBridge_unregister_progress_cb(uint64_t token);"), "C event unregister")
+	t.Assert(
+		bundle.swift.Contains("public static func fetchItemAsync(id: Int64) async throws -> Int64"),
+		"Swift async throws wrapper",
+	)
+	t.Assert(bundle.swift.Contains("withCheckedThrowingContinuation"), "Swift checked continuation")
+	t.Assert(bundle.swift.Contains("takeRetainedValue()"), "Swift Unmanaged balance")
+	t.Assert(bundle.swift.Contains("public final class Subscription"), "Swift Subscription handle")
+	t.Assert(bundle.swift.Contains("AsyncStream<Int32>"), "Swift AsyncStream")
+}
