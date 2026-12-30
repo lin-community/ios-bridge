@@ -1,0 +1,468 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.fs
+import std.gen
+import std.process
+import std.strings
+import std.testing
+
+@Test
+fun TestDiagnosticsForInvalidSignaturesAndCollisions(t: ^testing.Test) {
+	let badFn = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "BadMap"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 10
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("lin_bad_map")])]
+		typeParams: []
+		params: [
+			gen.ParamInfo{
+				name: "cfg"
+				typ: "Map[String, String]"
+				resolvedType: "Map[String, String]"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+		]
+		retType: "Unit"
+		resolvedRetType: "Unit"
+	}
+	let genFn = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "GenFn"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 20
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("lin_gen")])]
+		typeParams: ["T"]
+		params: []
+		retType: "I64"
+		resolvedRetType: "I64"
+	}
+	let dup1 = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "FooA"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 30
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("dup_sym")])]
+		typeParams: []
+		params: []
+		retType: "I64"
+		resolvedRetType: "I64"
+	}
+	let dup2 = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "FooB"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 40
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("dup_sym")])]
+		typeParams: []
+		params: []
+		retType: "I64"
+		resolvedRetType: "I64"
+	}
+
+	let snap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "bad"
+		modules: []
+		structs: []
+		enums: []
+		functions: [badFn, genFn, dup1, dup2]
+	}
+
+	let model = ExtractModel(snap, Options{ moduleName: "123Invalid" })
+	t.Assert(model.HasErrors())
+	var sawBadMod = false
+	var sawUnsupported = false
+	var sawGeneric = false
+	var sawDup = false
+	for d in model.diagnostics {
+		if d.message.Contains("invalid iOS moduleName") {
+			sawBadMod = true
+		}
+		if d.message.Contains("unsupported iOS bridge parameter type") {
+			sawUnsupported = true
+		}
+		if d.message.Contains("generic function") {
+			sawGeneric = true
+		}
+		if d.message.Contains("duplicate exported C symbol") {
+			sawDup = true
+		}
+	}
+	t.Assert(sawBadMod, "expected invalid moduleName diagnostic")
+	t.Assert(sawUnsupported, "expected unsupported parameter diagnostic")
+	t.Assert(sawGeneric, "expected generic function diagnostic")
+	t.Assert(sawDup, "expected duplicate C symbol diagnostic")
+
+	// IB-1 regression: BuildGenOutput must NOT register any files when model has errors
+	let errOut = BuildGenOutput(snap, Options{ moduleName: "123Invalid" })
+	t.Equal(errOut.files.Len(), 0, "BuildGenOutput must not emit files on error")
+	t.Assert(errOut.diagnostics.Len() >= 4)
+}
+
+@Test
+fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
+	let sampleJson = #"{"schemaVersion":1,"projectDir":"ios_app","modules":[],"structs":[],"enums":[],"functions":[{"owner":"","traitName":"","name":"IosAdd","modAlias":"","file":"src/lib.lin","line":4,"vis":"pub","attrs":[{"name":"Export","modAlias":"","line":3,"args":[{"name":"","value":"lin_ios_add"}]}],"typeParams":[],"params":[{"name":"a","type":"I64","resolvedType":"I64","isVar":false,"isSelf":false,"isVariadic":false},{"name":"b","type":"I64","resolvedType":"I64","isVar":false,"isSelf":false,"isVariadic":false}],"retType":"I64","resolvedRetType":"I64"}]}"#
+
+	let tmp = t.TempDir().Replace("\\", "/")
+	let outDir = tmp + "/ios_gen_out"
+	let diagPath = tmp + "/diag.txt"
+	let inp = gen.Input{
+		phase: .Sem
+		projectDir: "."
+		outputDir: outDir
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: sampleJson
+		diagOutPath: diagPath
+	}
+
+	t.Equal(RunInput(inp, Options{ moduleName: "OldKit" }), 0)
+	t.Assert(fs.Exists(outDir + "/OldKit.h"))
+	t.Assert(fs.Exists(outDir + "/module.modulemap"))
+	t.Assert(fs.Exists(outDir + "/OldKit.swift"))
+
+	// Second run must replace outputs and clean stale OldKit files.
+	t.Equal(RunInput(inp, Options{ moduleName: "NewKit" }), 0)
+	t.Assert(fs.Exists(outDir + "/NewKit.h"))
+	t.Assert(fs.Exists(outDir + "/NewKit.swift"))
+	t.Assert(!fs.Exists(outDir + "/OldKit.h"), "stale header must be removed")
+	t.Assert(!fs.Exists(outDir + "/OldKit.swift"), "stale Swift file must be removed")
+
+	// Empty snapshot fails with diagnostic
+	let badInp = gen.Input{
+		phase: .Sem
+		projectDir: "."
+		outputDir: outDir
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: ""
+		diagOutPath: diagPath
+	}
+	t.Equal(RunInput(badInp, Options{ moduleName: "NewKit" }), 1)
+	t.Assert((fs.ReadText(diagPath).Ok() ?? "").Contains("error|lin.toml|1|"))
+
+	// IB-1 regression: RunInput with model validation errors must not write files to outputDir
+	let errOutDir = tmp + "/ios_err_out"
+	let errDiagPath = tmp + "/ios_err_diag.txt"
+	let errModelInp = gen.Input{
+		phase: .Sem
+		projectDir: "."
+		outputDir: errOutDir
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: sampleJson
+		diagOutPath: errDiagPath
+	}
+	t.Equal(RunInput(errModelInp, Options{ moduleName: "123Bad" }), 1)
+	t.Assert(!fs.Exists(errOutDir + "/123Bad.h"), "must not emit header when model has errors")
+	t.Assert(!fs.Exists(errOutDir + "/123Bad.swift"), "must not emit Swift file when model has errors")
+	t.Assert((fs.ReadText(errDiagPath).Ok() ?? "").Contains("invalid iOS moduleName"))
+
+	// Unwritable output directory (existing regular file) must fail with readable error diagnostic
+	let fileBlockingDir = tmp + "/not_a_directory"
+	t.Assert(fs.WriteText(fileBlockingDir, "blocker").Ok() != .None)
+	let writeFailDiag = tmp + "/ios_write_fail_diag.txt"
+	let writeFailInp = gen.Input{
+		phase: .Sem
+		projectDir: "."
+		outputDir: fileBlockingDir
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: sampleJson
+		diagOutPath: writeFailDiag
+	}
+	t.Equal(RunInput(writeFailInp, Options{ moduleName: "GoodKit" }), 1)
+	let writeFailMsg = fs.ReadText(writeFailDiag).Ok() ?? ""
+	t.Assert(writeFailMsg.Contains("not_a_directory"), "write failure diagnostic must name target path")
+	t.Assert(writeFailMsg.Contains("existing file"), "write failure diagnostic must be human-readable")
+
+	// CLI flag overrides
+	let cfg = ApplyEnvAndArgsOverrides(Options.Default(), [
+		"gen", "--module", "CryptoKitLin", "--ffi-module", "CryptoLinC", "--header-out",
+		"inc/CryptoKitLin.h", "--modulemap-out", "inc/module.modulemap", "--swift-out",
+		"src/CryptoKitLin.swift", "--no-sendable", "--no-banner", "--snapshot", "snap.json",
+		"--out-dir", "out",
+	])
+	t.Equal(cfg.opts.EffectiveModuleName(), "CryptoKitLin")
+	t.Equal(cfg.opts.EffectiveFfiModuleName(), "CryptoLinC")
+	t.Equal(cfg.opts.EffectiveHeaderFileName(), "inc/CryptoKitLin.h")
+	t.Equal(cfg.opts.EffectiveModuleMapFileName(), "inc/module.modulemap")
+	t.Equal(cfg.opts.EffectiveSwiftFileName(), "src/CryptoKitLin.swift")
+	t.Assert(!cfg.opts.emitSendable)
+	t.Assert(!cfg.opts.emitBanner)
+	t.Equal(cfg.customSnapPath, "snap.json")
+	t.Equal(cfg.customOutDir, "out")
+}
+
+@Test
+fun TestEndToEndStdGenAndIosStaticArchiveCrossCompile(t: ^testing.Test) {
+	let linBin = FindLocalLinBinary()
+	let pkgDir = FindLocalPkgDir()
+	if linBin == "" || pkgDir == "" {
+		t.Skip("local lin compiler or ios-bridge package directory not found")
+		return
+	}
+
+	let tmp = t.TempDir().Replace("\\", "/")
+	let appDir = tmp + "/ios_e2e_app"
+	t.Assert(fs.EnsureDir(appDir + "/src").Ok() != .None)
+
+	let relPkg = RelPathFromDir(appDir, pkgDir)
+	let tomlSrc = """
+		[package]
+		name = "ios_e2e_app"
+		version = "0.1.0"
+		entry = "src"
+
+		[dependencies]
+		ios_bridge = { path = "__PKG_DIR__" }
+
+		[[generators]]
+		name = "ios_swift"
+		phase = "sem"
+		entry = "bridge_gen.lin"
+		output = "generated/ios"
+		""".Replace(
+		"__PKG_DIR__",
+		relPkg,
+	)
+
+	let genEntry = """
+		import ios_bridge
+
+		pub fun Main() -> I64 {
+			let opts = ios_bridge.Options{
+				moduleName: "DemoIosKit"
+			}
+			ios_bridge.RunCliWithOptions(opts)
+		}
+		"""
+
+	let libSrc = """
+		@Export("lin_ios_add")
+		@NoGC
+		pub fun IosAdd(a: I64, b: I64) -> I64 {
+			a + b
+		}
+		"""
+
+	t.Assert(fs.WriteText(appDir + "/lin.toml", tomlSrc).Ok() != .None)
+	let lockSrc = pkgDir + "/lin.lock"
+	if fs.Exists(lockSrc) {
+		let lockContent = fs.ReadText(lockSrc).Ok() ?? ""
+		if lockContent != "" {
+			t.Assert(fs.WriteText(appDir + "/lin.lock", lockContent).Ok() != .None)
+		}
+	}
+	t.Assert(fs.WriteText(appDir + "/bridge_gen.lin", genEntry).Ok() != .None)
+	t.Assert(fs.WriteText(appDir + "/src/lib.lin", libSrc).Ok() != .None)
+
+	// 1. Run `lin check` to execute `[[generators]]` (`phase = "sem"`) via `std.gen`
+	let checkOut = RunProcess(linBin, ["check", appDir])
+	t.Equal(checkOut.status, 0, "std.gen phase=sem ios-bridge generator must pass lin check:\n" + checkOut.stderr)
+
+	let genH = fs.ReadText(appDir + "/generated/ios/DemoIosKit.h").Ok() ?? ""
+	let genMap = fs.ReadText(appDir + "/generated/ios/module.modulemap").Ok() ?? ""
+	let genSwift = fs.ReadText(appDir + "/generated/ios/DemoIosKit.swift").Ok() ?? ""
+	t.Assert(genH.Contains("int64_t lin_ios_add(int64_t a, int64_t b);"))
+	t.Assert(genMap.Contains("module DemoIosKitFFI"))
+	t.Assert(genSwift.Contains("import DemoIosKitFFI"))
+	t.Assert(genSwift.Contains("public static func iosAdd(a: Int64, b: Int64) -> Int64"))
+
+	// 2. Cross-compile a real iOS device static archive via `lin build --target aarch64-ios --static`
+	let iosA = tmp + "/libdemo_ios.a"
+	let buildIosOut = RunProcess(
+		linBin,
+		["build", appDir + "/src/lib.lin", "--target", "aarch64-ios", "--static", "-o", iosA],
+	)
+	t.Equal(buildIosOut.status, 0, "lin build --target aarch64-ios --static must succeed:\n" + buildIosOut.stderr)
+
+	let ia = fs.ReadText(iosA).Ok() ?? ""
+	t.Assert(ia.StartsWith("!<arch>\n"), "iOS .a archive must have ar magic")
+	t.Assert(ia.Contains("__.SYMDEF"), "iOS .a archive must contain BSD __.SYMDEF symbol table")
+	t.Assert(ia.Contains("_lin_ios_add"), "iOS .a archive must export leading-underscore _lin_ios_add")
+
+	// 3. Cross-compile iOS Simulator static archive (`aarch64-iossim --static`)
+	let simA = tmp + "/libdemo_iossim.a"
+	let buildSimOut = RunProcess(
+		linBin,
+		["build", appDir + "/src/lib.lin", "--target", "aarch64-iossim", "--static", "-o", simA],
+	)
+	t.Equal(buildSimOut.status, 0, "lin build --target aarch64-iossim --static must succeed:\n" + buildSimOut.stderr)
+	let sa = fs.ReadText(simA).Ok() ?? ""
+	t.Assert(sa.StartsWith("!<arch>\n"), "iOS simulator .a must have ar magic")
+	t.Assert(sa.Contains("_lin_ios_add"), "iOS simulator .a must export _lin_ios_add")
+
+	// 4. Cross-compile iOS shared dylib (`aarch64-ios --shared`) and verify Mach-O 64 + PLATFORM_IOS (2)
+	let iosDylib = tmp + "/libdemo_ios.dylib"
+	let buildDylibOut = RunProcess(
+		linBin,
+		["build", appDir + "/src/lib.lin", "--target", "aarch64-ios", "--shared", "-o", iosDylib],
+	)
+	t.Equal(buildDylibOut.status, 0, "lin build --target aarch64-ios --shared must succeed:\n" + buildDylibOut.stderr)
+	let ib = fs.ReadText(iosDylib).Ok() ?? ""
+	t.Equal(ReadU32LE(ib, 0) & 0xFFFFFFFF, 0xFEEDFACF) // MH_MAGIC_64
+	t.Equal(ReadU32LE(ib, 12), 6) // MH_DYLIB
+	t.Assert(ib.Contains("_lin_ios_add"), "iOS .dylib must export _lin_ios_add")
+	let ncmds = ReadU32LE(ib, 16)
+	var lcOff = 32
+	var foundPlatform = -1
+	var ci = 0
+	for ci < ncmds {
+		let cmd = ReadU32LE(ib, lcOff)
+		let cmdSize = ReadU32LE(ib, lcOff + 4)
+		if cmd == 0x32 {
+			foundPlatform = ReadU32LE(ib, lcOff + 8)
+		}
+		lcOff += cmdSize
+		ci += 1
+	}
+	t.Equal(foundPlatform, 2) // PLATFORM_IOS
+}
+
+@Test
+fun TestEmptyInterfaceKeywordsOptionalsCallbacksAndFfiDiagnostics(t: ^testing.Test) {
+	// 1. Empty interface (0 structs, 0 enums, 0 functions) produces valid header, modulemap, and Swift wrapper
+	let emptySnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "empty_ios"
+		modules: []
+		structs: []
+		enums: []
+		functions: []
+	}
+	let emptyBundle = Generate(emptySnap, Options{ moduleName: "EmptyKit" })
+	t.Assert(!emptyBundle.model.HasErrors())
+	t.Assert(emptyBundle.header.Contains("#ifndef EMPTYKIT_H"))
+	t.Assert(emptyBundle.header.Contains("#endif /* EMPTYKIT_H */"))
+	t.Assert(emptyBundle.moduleMap.Contains("module EmptyKitFFI"))
+	t.Assert(emptyBundle.swift.Contains("public enum EmptyKit {\n}\n"))
+
+	// 2. Nullable raw pointers and Swift keyword escaping in exported FFI-safe signatures
+	let lifetimeSrc = """
+		@Export("lin_parse_ptrs")
+		pub fun ParsePtrs(input: I64, rawBuf: ?*U8, cBuf: ?*CChar) -> I64 ! String {
+			.Ok(input)
+		}
+
+		@Export("lin_kw_fn")
+		@IosExport(name: "default")
+		pub fun DefaultOp(class: I64, where: Bool, self: F64) -> I64 {
+			class
+		}
+		"""
+	let lifeBundle = GenerateFromSource("src/life.lin", lifetimeSrc, Options{ moduleName: "LifeKit" })
+	t.Assert(!lifeBundle.model.HasErrors(), "nullable raw pointers and Swift keywords must extract cleanly")
+	t.Assert(lifeBundle.swift.Contains("public static func parsePtrs(input: Int64, rawBuf: UnsafeMutablePointer<UInt8>?, cBuf: UnsafeMutablePointer<CChar>?) throws -> Int64"))
+	t.Assert(lifeBundle.swift.Contains("throw LifeKitError.ffiError(String(cString: errPtr))"))
+	t.Assert(lifeBundle.header.Contains("int64_t lin_parse_ptrs(int64_t input, uint8_t *_Nullable rawBuf, char *_Nullable cBuf, const char *_Nullable *_Nullable out_error);"))
+	t.Assert(lifeBundle.swift.Contains("public static func `default`(`class`: Int64, `where`: Bool, `self`: Double) -> Int64"))
+
+	// 3. Non-pointer optionals, callbacks/closures, multi-return tuples, and duplicate types emit clear errors
+	let invalidSrc = """
+		@ReprC
+		pub struct DupItem {
+			pub a: I32
+		}
+
+		@ReprC
+		pub struct DupItem {
+			pub b: I32
+		}
+
+		@Export("lin_opt_scalar")
+		pub fun OptScalar(x: ?I64) -> ?String {
+			.None
+		}
+
+		@Export("lin_cb_fn")
+		pub fun WithCallback(cb: Func(I64) -> I64) -> (I64, I64) {
+			(0, 0)
+		}
+		"""
+	let invalidBundle = GenerateFromSource("src/invalid.lin", invalidSrc, Options{ moduleName: "InvalidKit" })
+	t.Assert(invalidBundle.model.HasErrors())
+	var sawDupStruct = false
+	var sawOptParam = false
+	var sawOptRet = false
+	var sawCbParam = false
+	var sawTupleRet = false
+	for d in invalidBundle.model.diagnostics {
+		if d.message.Contains("duplicate exported iOS struct name") {
+			sawDupStruct = true
+		}
+		if d.message.Contains(#""?I64""#) {
+			sawOptParam = true
+		}
+		if d.message.Contains(#""?String""#) {
+			sawOptRet = true
+		}
+		if d.message.Contains("Func(I64)") {
+			sawCbParam = true
+		}
+		if d.message.Contains("(I64, I64)") {
+			sawTupleRet = true
+		}
+	}
+	t.Assert(sawDupStruct, "expected duplicate struct diagnostic")
+	t.Assert(sawOptParam, "expected optional scalar param diagnostic")
+	t.Assert(sawOptRet, "expected optional String return diagnostic")
+	t.Assert(sawCbParam, "expected callback param diagnostic")
+	t.Assert(sawTupleRet, "expected multi-return tuple diagnostic")
+
+	// 4. Deterministic round-trip: GenerateFromSource re-run with reordered declarations produces identical output
+	let srcOrderA = """
+		@ReprC
+		pub struct Alpha {
+			pub v: I32
+		}
+
+		@ReprC
+		pub struct Beta {
+			pub v: I32
+		}
+
+		@Export("lin_a")
+		pub fun FnA(x: Alpha) -> Alpha { x }
+
+		@Export("lin_b")
+		pub fun FnB(y: Beta) -> Beta { y }
+		"""
+	let srcOrderB = """
+		@Export("lin_b")
+		pub fun FnB(y: Beta) -> Beta { y }
+
+		@ReprC
+		pub struct Beta {
+			pub v: I32
+		}
+
+		@Export("lin_a")
+		pub fun FnA(x: Alpha) -> Alpha { x }
+
+		@ReprC
+		pub struct Alpha {
+			pub v: I32
+		}
+		"""
+	let bA = GenerateFromSource("src/a.lin", srcOrderA, Options{ moduleName: "RoundTripKit" })
+	let bB = GenerateFromSource("src/b.lin", srcOrderB, Options{ moduleName: "RoundTripKit" })
+	t.Equal(bA.header, bB.header)
+	t.Equal(bA.moduleMap, bB.moduleMap)
+	t.Equal(bA.swift, bB.swift)
+}

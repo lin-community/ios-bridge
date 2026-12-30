@@ -1,0 +1,70 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+fun BuildIosBenchModel() -> BridgeModel {
+	let src = """
+		@IosExport(doc: "Pixel format for Metal render targets.")
+		@ReprC
+		enum(I32) MetalPixelFormat {
+			Bgra8Unorm = 0
+			Rgba16Float = 1
+			Depth32Float = 2
+		}
+
+		@IosExport(doc: "Drawable viewport dimensions.")
+		@ReprC
+		pub struct MetalViewport {
+			pub width: U32
+			pub height: U32
+			pub scale: F32
+			pub format: MetalPixelFormat
+		}
+
+		@IosExport(doc: "Creates renderer.")
+		@Export("metal_create")
+		pub fun Create(label: String, viewport: MetalViewport) -> Bool
+
+		@IosExport(doc: "Submits frame.")
+		@Export("metal_submit")
+		pub fun Submit(data: Bytes, viewport: MetalViewport) -> MetalViewport
+
+		@IosExport(doc: "Reads title.")
+		@Export("metal_title")
+		pub fun Title(tag: String) -> String
+		"""
+	let opts = Options{
+		moduleName: "MetalKitBridge"
+		emitSendable: true
+		emitAsyncWrappers: true
+	}
+	ExtractModelFromSource("bench.lin", src, opts)
+}
+
+@Bench
+fun BenchIosGenerateSwift(b: ^testing.Bench) {
+	let model = BuildIosBenchModel()
+	let opts = Options{
+		moduleName: "MetalKitBridge"
+		emitSendable: true
+		emitAsyncWrappers: true
+	}
+	b.Iter { =>
+		let out = GenerateSwift(model, opts)
+		b.Keep(out.Len())
+	}
+}
+
+@Bench
+fun BenchIosGenerateHeader(b: ^testing.Bench) {
+	let model = BuildIosBenchModel()
+	let opts = Options{
+		moduleName: "MetalKitBridge"
+		emitSendable: true
+		emitAsyncWrappers: true
+	}
+	b.Iter { =>
+		let out = GenerateHeader(model, opts)
+		b.Keep(out.Len())
+	}
+}
