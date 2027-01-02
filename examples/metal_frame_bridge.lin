@@ -1,5 +1,4 @@
-// WORKAROUND(lin): see LIN_ISSUES.md #ISSUE-081 (`import ios_bridge` fails with PKG009 for hyphenated package names in Lin 0.21.0); use `import src as ios_bridge`.
-import src as ios_bridge
+import ios_bridge
 
 pub fun Main() -> I64 {
 	let src = """

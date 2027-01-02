@@ -54,7 +54,7 @@ jobs:
         run: lin fmt --check .
 
       - name: Type check
-        run: lin check --deny-warnings .
+        run: lin check --deny-warnings --include-tests .
 
       - name: Pure-Lin boundary check
         shell: bash
@@ -81,6 +81,9 @@ jobs:
 
       - name: Run tests
         run: lin test --no-cache -v .
+
+      - name: Run optimized tests
+        run: lin test --no-cache --opt speed .
 
       - name: Race tests
         if: runner.os == 'Linux'
@@ -132,7 +135,7 @@ jobs:
         run: lin fmt --check .
 
       - name: Type check
-        run: lin check --deny-warnings .
+        run: lin check --deny-warnings --include-tests .
 
       - name: Cross-compile iOS static archive
         shell: bash
@@ -142,6 +145,9 @@ jobs:
 
       - name: Run tests
         run: lin test --no-cache -v .
+
+      - name: Run optimized tests
+        run: lin test --no-cache --opt speed .
 
       - name: Race tests
         run: lin test --no-cache --race -v .
